@@ -249,7 +249,7 @@ test("replay", function()
     local w, controller, fake = setup()
     local facts = {}
     w:subscribe(function(fact) table.insert(facts, fact) end)
-    local faction = {id = FACTION, kind = "faction", expectedRevision = 0, data = {revision = FACTION_REV}}
+    local faction = {id = FACTION, kind = "fixture", expectedRevision = 0, data = {revision = FACTION_REV}}
     local area = {id = AREA, kind = "territory", expectedRevision = 0, refs = {FACTION},
         data = {population = POPULATION, revision = AREA_REV}}
     equal("first-input", true, controller:enqueue(command(w.state, faction, area)))

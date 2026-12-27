@@ -10,11 +10,11 @@
 
 ## Catalog and identity
 
-- [ ] **02.01** Implement the Part 1 versioned faction record with stable IDs, display name, description, color and weighted model entries.
-- [ ] **02.02** Index looks by model and look ID. Resolve each defaultLookId within its own model and reject cross-model references.
-- [ ] **02.03** Preserve model hashes as lossless 64-bit hex strings. Round-trip a value above the exact integer range of Luau numbers.
-- [ ] **02.04** Represent default, whole-outfit and piece-based looks separately. Record build, source, verification status and known conflicts for each entry.
-- [ ] **02.05** Validate nonempty names and pools, unique IDs, finite nonnegative weights, a positive selectable total and a compatible fallback.
+- [x] **02.01** Implement the Part 1 versioned faction record with stable IDs, display name, description, color and weighted model entries.
+- [x] **02.02** Index looks by model and look ID. Resolve each defaultLookId within its own model and reject cross-model references.
+- [x] **02.03** Preserve model hashes as lossless 64-bit hex strings. Round-trip a value above the exact integer range of Luau numbers.
+- [x] **02.04** Represent default, whole-outfit and piece-based looks separately. Record build, source, verification status and known conflicts for each entry.
+- [x] **02.05** Validate nonempty names and pools, unique IDs, finite nonnegative weights, a positive selectable total and a compatible fallback.
 
 ## Selection and edits
 
@@ -40,4 +40,4 @@
 
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| 02.01–02.05 | 7d9940c, Windows x64, VISE Offline Luau 0.1.0 | Both runs passed 220 Luau assertions each. Two models resolved their own defaults. A 64-bit hash survived recompilation. Default, outfit and piece records passed. Seventeen malformed catalog cases failed as expected. | Run `node tests/run.mjs` · [Catalog and validation cases](../../tests/phase02.luau) |

@@ -62,6 +62,7 @@ function Host:attach(app)
                 app:menu(function(view)
                     ui.text("World revision " .. tostring(view.worldRevision))
                     ui.text("World time (ms) " .. tostring(view.clock.worldTimeMs))
+                    if type(ui.button) == "function" then app:factionMenu(ui) end
                 end)
             end)
         end)

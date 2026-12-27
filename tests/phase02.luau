@@ -91,3 +91,177 @@ test("sampling", function()
         function(_, look) return look.id == "blue" end)
     equal("filtered", "navy", filtered.variation)
 end)
+
+local Factions = require("@/factions")
+local Appearance = require("@/appearance")
+
+local function action(w, verb, options, id)
+    return Factions.command(w.state, verb, id or FACTION, options)
+end
+
+local function save(w, draft)
+    return w:apply(action(w, "save", {draft = draft}, draft.id))
+end
+
+local function dressed()
+    local draft = mutable(HARBOR)
+    draft.models[1].looks[1] = {
+        id = "uniform", kind = "outfit", outfit = "0x7fffffff", weight = 1, variation = "teal",
+    }
+    draft.models[1].defaultLookId = "uniform"
+    return draft
+end
+
+test("harbor", function()
+    local w = setup()
+    equal("fixture-revision", 1, HARBOR.revision)
+    equal("loaded", true, save(w, HARBOR))
+    local def = Factions.find(w.state, FACTION)
+    equal("default", "default", Catalog.index(def).a_m_y_skater_01.default.id)
+    local initial = w.state.streams.appearance
+    equal("assign", true, w:apply(action(w, "assign", {members = {"dock_1"}})))
+    local row = Factions.member(w.state, "dock_1")
+    local choice = row.data.desired
+    equal("source-faction", 1, choice.factionRevision)
+    equal("source-model", 1, choice.modelRevision)
+    equal("source-look", 1, choice.lookRevision)
+    equal("uses-default", true, choice.usesDefault)
+    equal("variation", "base", choice.variation)
+    equal("draw-count", Sources.draw(Sources.draw(initial)).state, w.state.streams.appearance.state)
+    local restored = World.reopen(w:save())
+    equal("new-session", false, restored.state.sessionId == w.state.sessionId)
+    equal("definition", true, normalize(def) == normalize(Factions.find(restored.state, FACTION)))
+    local saved = Factions.member(restored.state, "dock_1")
+    equal("member-id", "dock_1", saved.data.memberId)
+    equal("faction-id", "custom_harbor", saved.data.desired.factionId)
+    equal("model-id", "a_m_y_skater_01", saved.data.desired.model)
+    equal("look-id", "default", saved.data.desired.lookId)
+    equal("tuple", true, normalize(choice) == normalize(saved.data.desired))
+    reject(restored, action(restored, "assign", {members = {"dock_1"}}), "already-assigned")
+    equal("no-redraw", w.state.streams.appearance.state, restored.state.streams.appearance.state)
+    reject(restored, action(w, "reroll", {members = {"dock_1"}}), "wrong-session")
+end)
+
+test("copies", function()
+    local w, controller, fake = setup()
+    local original = Factions.builtins.tideworks
+    equal("immutable", false, pcall(function() original.models[1].weight = 2 end))
+    reject(w, action(w, "rename", {name = "New"}, "tideworks"), "read-only")
+    reject(w, action(w, "delete", {}, "tideworks"), "read-only")
+    local lines = {}
+    fake.api.ui.text = function(line) table.insert(lines, line) end
+    fake.api.ui.button = function(label) return label == "Duplicate Tideworks" end
+    fake.menu()
+    equal("label", true, table.find(lines, "Tideworks / Untested / Offline only") ~= nil)
+    equal("queue", 0, w.state.worldRevision)
+    fake.tick(0)
+    local copy = Factions.find(w.state, "faction_1")
+    equal("editable-copy", "Tideworks copy", copy.name)
+    fake.api.ui.button = function(label) return label == "Edit Tideworks copy (faction_1)" end
+    fake.menu()
+    fake.api.ui.button = function(label) return label == "Save faction" end
+    fake.api.ui.slider_float = function() return 8, true end
+    fake.menu()
+    fake.tick(0)
+    equal("changed", 8, Factions.find(w.state, "faction_1").models[1].weight)
+    equal("unchanged", 1, original.models[1].weight)
+    equal("native-count", 0, fake.calls)
+    equal("rename", true, w:apply(action(w, "rename", {name = "East Dock"}, "faction_1")))
+    local reopened = World.reopen(w:save())
+    equal("copy-saved", "East Dock", Factions.find(reopened.state, "faction_1").name)
+    equal("still-same-id", "faction_1", Factions.find(reopened.state, "faction_1").id)
+    equal("external", nil, reopened.state.records.tideworks)
+    equal("candidate", true, original.description ~= Factions.builtins.ember_lane.description)
+    equal("disabled", nil, Catalog.select(original, w.state.streams.appearance, Catalog.liveAllowed))
+    equal("draft-cleared", nil, controller.draft)
+end)
+
+test("drafts", function()
+    local w, controller, fake = setup()
+    equal("new-draft", true, controller:editFaction(FACTION, HARBOR))
+    equal("save", true, controller:saveFaction())
+    fake.tick(0)
+    local current = w.state
+    controller:editFaction(FACTION)
+    controller.draft.models = {}
+    controller.draft.name = "Unfinished"
+    equal("queued", true, controller:saveFaction())
+    fake.tick(0)
+    equal("rejected", "empty-models", controller.issue)
+    equal("still-current", true, current == w.state)
+    equal("prior-revision", 1, Factions.find(w.state, FACTION).revision)
+    equal("draft-kept", "Unfinished", controller.draft.name)
+    equal("draft-empty", 0, #controller.draft.models)
+    controller.draft.models = mutable(HARBOR.models)
+    controller:saveFaction()
+    fake.tick(0)
+    equal("retry", 2, Factions.find(w.state, FACTION).revision)
+    reject(w, action(w, "save", {draft = HARBOR}), "stale-draft")
+    local bypass = edit(FACTION, 2)
+    bypass.kind = "faction"
+    reject(w, command(w.state, bypass), "protected-kind")
+end)
+
+test("refresh", function()
+    local w, controller = setup()
+    local jobs = controller.appearance
+    equal("save", true, save(w, dressed()))
+    equal("assign", true, w:apply(action(w, "assign", {members = {"a", "b"}})))
+    local a, b = jobs:queue("a"), jobs:queue("b")
+    equal("queue-once", nil, jobs:queue("a"))
+    local nextDef = mutable(Factions.find(w.state, FACTION))
+    nextDef.models[1].looks[1].variation = "orange"
+    nextDef.models[1].looks[1].revision += 1
+    equal("edit", true, save(w, nextDef))
+    equal("pinned", "teal", Factions.member(w.state, "a").data.desired.variation)
+    local before = w.state.streams.appearance.state
+    reject(w, action(w, "refresh", {members = {"a", "absent"}}), "wrong-member")
+    equal("refresh", true, w:apply(action(w, "refresh", {members = {"a"}})))
+    local revised = Factions.member(w.state, "a").data
+    equal("selected", "orange", revised.desired.variation)
+    equal("new-source", 2, revised.desired.factionRevision)
+    equal("new-look", 2, revised.desired.lookRevision)
+    equal("generation", 2, revised.generation)
+    equal("untouched", "teal", Factions.member(w.state, "b").data.desired.variation)
+    equal("no-draw", before, w.state.streams.appearance.state)
+    equal("cancelled", nil, jobs.pending.a)
+    local fresh = jobs:queue("a")
+    equal("old-refused", false, jobs:complete(a, "applied"))
+    equal("new-intact", true, fresh == jobs.pending.a)
+    equal("fallback", true, jobs:complete(fresh, "model-default"))
+    equal("named", "Original model appearance", jobs.applied.a.fallback)
+    equal("desired", "uniform", Factions.member(w.state, "a").data.desired.lookId)
+    equal("other-job", true, jobs:complete(b, "applied"))
+    equal("other-applied", "uniform", jobs.applied.b.lookId)
+    equal("reroll", true, w:apply(action(w, "reroll", {members = {"a"}})))
+    equal("new-draw", true, w.state.streams.appearance.state ~= before)
+    equal("old-result-gone", nil, jobs.applied.a)
+end)
+
+test("replacement", function()
+    local w = setup()
+    equal("create", true, save(w, HARBOR))
+    equal("assign", true, w:apply(action(w, "assign", {members = {"a", "b"}})))
+    reject(w, action(w, "delete"), "in-use")
+    reject(w, action(w, "delete", {replacementId = "tideworks"}), "missing-model")
+    equal("copy", true, w:apply(action(w, "duplicate")))
+    local revision = w.state.worldRevision
+    local ok, facts = w:apply(action(w, "delete", {replacementId = "faction_1"}))
+    equal("replacement", true, ok)
+    equal("one-batch", revision + 1, w.state.worldRevision)
+    equal("events", 3, #facts)
+    equal("deleted", true, facts[3].removed)
+    equal("removed", nil, Factions.find(w.state, FACTION))
+    for _, id in ipairs({"a", "b"}) do
+        local row = Factions.member(w.state, id)
+        equal("ref", "faction_1", row.refs[1])
+        equal("pin", "faction_1", row.data.desired.factionId)
+    end
+    reject(w, action(w, "save", {draft = HARBOR}), "reserved-id")
+    local dependent = edit("zone")
+    dependent.refs = {"faction_1"}
+    equal("linked", true, w:apply(command(w.state, dependent)))
+    equal("second", true, w:apply(action(w, "duplicate", {}, "faction_1")))
+    reject(w, action(w, "delete", {replacementId = "faction_2"}, "faction_1"), "unsupported-reference")
+    equal("unreferenced", true, w:apply(action(w, "delete", {}, "faction_2")))
+end)

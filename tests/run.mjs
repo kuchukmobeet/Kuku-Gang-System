@@ -9,7 +9,7 @@ const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-L
 const demo = join(sdk, 'bin', 'vise-offline-demo.exe')
 const seed = 42
 const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clock', 'streams', 'replay', 'outcomes',
-  'catalog', 'validation', 'sampling']
+  'catalog', 'validation', 'sampling', 'harbor', 'copies', 'drafts', 'refresh', 'replacement']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'

@@ -1,5 +1,6 @@
 local Records = require("@/records")
 local Sources = require("@/sources")
+local Factions = require("@/factions")
 local World = {}
 World.__index = World
 
@@ -8,12 +9,27 @@ function World.new(id, seed, report)
     return setmetatable({
         state = table.freeze({
             worldId = id, sessionId = table.freeze({}), worldRevision = 0,
-            records = table.freeze({}), counters = table.freeze({}),
+            records = table.freeze({}), counters = table.freeze({}), retired = table.freeze({}),
             streams = Sources.streams(seed),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
         report = report, subscribers = {}, publishing = false,
     }, World)
+end
+
+-- In-memory saves share only deeply frozen data. Durable decoding belongs to Phase 05.
+function World:save()
+    local snapshot = table.clone(self.state)
+    snapshot.sessionId = nil
+    return table.freeze(snapshot)
+end
+
+function World.reopen(snapshot, report)
+    local world = World.new(snapshot.worldId, 1, report)
+    local restored = table.clone(snapshot)
+    restored.sessionId = world.state.sessionId
+    world.state = table.freeze(restored)
+    return world
 end
 
 function World:advance(seconds, playing)
@@ -36,23 +52,35 @@ local function stage(base, command)
         return nil, "wrong-session"
     end
     if command.expectedWorldRevision ~= base.worldRevision then return nil, "stale-world" end
-    if not Records.list(command.changes) or #command.changes == 0 then return nil, "empty-update" end
     local nextState = table.clone(base)
     nextState.worldRevision += 1
     if not Records.integer(nextState.worldRevision) then return nil, "revision-limit" end
     local rows = table.clone(base.records)
     local counters = table.clone(base.counters)
     local streams = table.clone(base.streams)
+    local changes = command.changes
+    local retired = table.clone(base.retired)
+    if command.action ~= nil then
+        if changes ~= nil then return nil, "mixed-command" end
+        local reason
+        changes, reason = Factions.plan(base, command, counters, streams)
+        if not changes then return nil, reason end
+    end
+    if not Records.list(changes) or #changes == 0 then return nil, "empty-update" end
     local facts, seen = {}, {}
-    for index, edit in ipairs(command.changes) do
+    for index, edit in ipairs(changes) do
         if type(edit) ~= "table" or not Records.id(edit.kind) or #edit.kind > 60
             or type(edit.data) ~= "table" or (edit.refs ~= nil and not Records.list(edit.refs))
             or (edit.rebind ~= nil and type(edit.rebind) ~= "boolean") then
             return nil, "invalid-edit"
         end
+        if command.action == nil and (edit.kind == "faction" or edit.kind == "appearance" or edit.remove ~= nil) then
+            return nil, "protected-kind"
+        end
         local id = edit.id
         if id == nil then id = Sources.allocate(counters, rows, edit.kind) end
         if not Records.id(id) or seen[id] then return nil, "invalid-id" end
+        if retired[id] or Factions.builtins[id] then return nil, "reserved-id" end
         seen[id] = true
         local old = rows[id]
         local revision = if old then old.revision else 0
@@ -65,23 +93,31 @@ local function stage(base, command)
             if not streams[edit.draw] then return nil, "unknown-stream" end
             streams[edit.draw], roll = Sources.draw(streams[edit.draw])
         end
-        rows[id] = table.freeze({
-            id = id, kind = edit.kind, revision = revision + 1,
-            bindingGeneration = generation + (if edit.rebind then 1 else 0),
-            data = edit.data, refs = edit.refs or table.freeze({}),
-        })
+        if edit.remove then
+            rows[id] = nil
+            retired[id] = true
+        else
+            rows[id] = table.freeze({
+                id = id, kind = edit.kind, revision = revision + 1,
+                bindingGeneration = generation + (if edit.rebind then 1 else 0),
+                data = edit.data, refs = edit.refs or table.freeze({}),
+            })
+        end
         facts[index] = table.freeze({
             worldId = base.worldId, worldRevision = nextState.worldRevision,
             index = index, id = id, revision = revision + 1, draw = edit.draw, roll = roll,
+            removed = edit.remove,
         })
     end
     -- Allow forward references within the transaction.
     for id in pairs(seen) do
+        if not rows[id] then continue end
         for _, ref in ipairs(rows[id].refs) do
-            if not Records.id(ref) or not rows[ref] then return nil, "missing-reference" end
+            if not Records.id(ref) or not (rows[ref] or Factions.builtins[ref]) then return nil, "missing-reference" end
         end
     end
     nextState.records = table.freeze(rows)
+    nextState.retired = table.freeze(retired)
     nextState.counters = table.freeze(counters)
     nextState.streams = table.freeze(streams)
     return table.freeze(nextState), table.freeze(facts)
