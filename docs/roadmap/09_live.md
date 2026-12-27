@@ -1,0 +1,46 @@
+# 09. VISE capability verification and live territories
+
+[Milestone tracker](00_tracker.md) · Previous [08 · Faction action AI and autonomous world loop](08_decisions.md) · Next [10 · Editors, previews and diagnostics](10_editors.md)
+
+**Outcome**  Verify live ownership, appearance, movement and cleanup on the actual target host.
+
+**Dependencies**  Start capability research after Phase 1. Integrate with Phases 2–7 after offline tests.
+
+**Design references**  [Part 1](../../roadmap/1_factions_and_presets.md) · [Part 2](../../roadmap/2_faction_territories.md) · [Part 3](../../roadmap/3_npc_and_ai_type_presets.md) · [Part 4](../../roadmap/4_persistent_faction_conflicts.md) · [Part 5](../../roadmap/5_modular_event_system.md) · [VISE evidence](../VISE_RESEARCH.md)
+
+## Capability evidence
+
+- [ ] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
+- [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
+- [ ] **09.03** Verify a model can stream and release without spawning. Capture explicit rejection, missing capability and timeout separately.
+- [ ] **09.04** Inspect the actual creation path for a definitive handle or correlated completion token before any mutation. Document where correlation is established.
+- [ ] **09.05** Test ambient same-model arrivals, missing player ID, handle reuse, duplicate callbacks and stale generations with a fake adapter first.
+- [ ] **09.06** Keep autonomous creation and live preview disabled if correlation is unproven. The retained stream probe cannot certify ownership.
+
+## Binding and presentation
+
+- [ ] **09.07** Reserve a physical slot before creation. Free definite pre-queue failures and quarantine uncertain arrivals until confirmed retirement or teardown.
+- [ ] **09.08** Validate member, request, model, session, generation and non-player identity before writing. Enforce one binding in each direction.
+- [ ] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
+- [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
+- [ ] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
+
+## Living territory
+
+- [ ] **09.12** Test one verified location with multiple anchors, spacing, correct floor and a blocked placement. Record requested, pending, present and quarantined counts.
+- [ ] **09.13** Observe a bounded wander and authored route using actual progress and dwell. Exercise blocked paths, interrupted tasks and retry exhaustion.
+- [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
+- [ ] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
+- [ ] **09.16** Test schedule changes and repeated entry and exit. Observe varied pauses and active movement, with no continuous task reissue.
+
+## Milestone proof
+
+- [ ] **09.17** Record zero unconfirmed writes, zero duplicate bindings and the final resource ledger after cancellation, reload and normal cleanup.
+- [ ] **09.18** Leave and return during an active test event. Compare identities, appearance, observed state and elapsed time with the checkpoint.
+- [ ] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
+
+## Evidence log
+
+| Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
+| --- | --- | --- | --- |
+| Pending | — | — | — |

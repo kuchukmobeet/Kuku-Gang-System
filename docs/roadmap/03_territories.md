@@ -1,0 +1,45 @@
+# 03. Territory geometry, capacity and activity data
+
+[Milestone tracker](00_tracker.md) · Previous [02 · Factions, model catalogs and saved looks](02_factions.md) · Next [04 · Member types, attributes and population reconciliation](04_members.md)
+
+**Outcome**  Describe a populated location with reliable boundaries, placement and activity capacity.
+
+**Dependencies**  Phase 2 faction records. Use simulated player coordinates.
+
+**Design references**  [Part 2](../../roadmap/2_faction_territories.md) · [VISE evidence](../VISE_RESEARCH.md)
+
+## Location and activation
+
+- [ ] **03.01** Create stable territory IDs with initial owner, label, display options, circle, height range and local overrides. Keep current ownership in world state.
+- [ ] **03.02** Validate finite coordinates, positive radii, ordered height limits and heading units. Test two overlapping floors with identical XY positions.
+- [ ] **03.03** Implement the Part 2 entry, exit and delay rules. Trace positions immediately below, at and beyond each boundary.
+- [ ] **03.04** Cancel a pending exit on reentry. Feed invalid player coordinates and verify no fabricated exit or new activation.
+- [ ] **03.05** Implement the documented priority for overlapping activations. Allocate shared capacity deterministically and report any shortfall.
+
+## Placement and population
+
+- [ ] **03.06** Validate minimum, target and maximum counts. Include pending and uncertain arrivals in physical capacity checks.
+- [ ] **03.07** Resolve enabled anchors by ID, weight, heading, radius, floor, spacing, access policy and capacity. Limit attempts per placement.
+- [ ] **03.08** Create an occupancy ledger. Reserve before dispatch and release once on proven failure or confirmed departure.
+- [ ] **03.09** Mark authored, exact, approximate and fallback heights distinctly. Require separate ground, floor and traversal checks for live placement.
+- [ ] **03.10** Exercise a location requesting six members with only three usable slots. Report three unplaced members without creating substitutes.
+
+## Movement and social configuration
+
+- [ ] **03.11** Validate bounded roaming, ordered routes, pauses, endpoint styles and the return policy. Reject unreachable references and invalid durations.
+- [ ] **03.12** Model activity spots with participant slots, duration, cooldown, object requirements, approach and facing positions. Validate a two-person conversation.
+- [ ] **03.13** Define schedule selection across midnight, a default on unknown time and gradual target changes. Keep weather filters conditional on validated data.
+- [ ] **03.14** Separate existing objects from owned decorations. Invalidate missing objects and release reservations without deleting world furniture.
+- [ ] **03.15** Track polygon geometry, interior matching and optional props as extensions. For polygons test edges, self-intersections and height overlap before enabling.
+
+## Milestone proof
+
+- [ ] **03.16** Load Harbor Courtyard. Confirm two anchors of capacity three meet target six, maximum nine and a conversation capacity of two.
+- [ ] **03.17** Replay the Harbor activation trace using 90 and 120 units and a ten-second exit delay. Verify one activation and one retirement after sustained exit.
+- [ ] **03.18** Save, reload and compare anchor IDs, routes, spot configuration and ownership references.
+
+## Evidence log
+
+| Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
+| --- | --- | --- | --- |
+| Pending | — | — | — |

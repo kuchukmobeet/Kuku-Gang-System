@@ -1,0 +1,40 @@
+# 05. World slots, checkpoints and recovery
+
+[Milestone tracker](00_tracker.md) · Previous [04 · Member types, attributes and population reconciliation](04_members.md) · Next [06 · Persistent conflicts and streaming transitions](06_conflicts.md)
+
+**Outcome**  Recover the last valid world after interrupted writes, reloads and slot changes.
+
+**Dependencies**  Phases 1–4. Extend the same checkpoint as later phases add records.
+
+**Design references**  [Part 4](../../roadmap/4_persistent_faction_conflicts.md) · [VISE evidence](../VISE_RESEARCH.md)
+
+## Storage contract
+
+- [ ] **05.01** Define an explicit world selector. Assign immutable world IDs and display the active slot. Suspend updates during uncertain game-save association.
+- [ ] **05.02** Serialize definitions, pinned revisions, logical members, current territory owners, counters, clock remainder and random streams. Exclude handles, requests to native APIs and closures.
+- [ ] **05.03** Reserve schema fields for conflict cursors, event claims and receipts, faction commitments and pending decisions. Version migrations independently of checkpoint sequence.
+- [ ] **05.04** Implement storage validation for dense arrays, string-keyed maps, finite values, empty tables, omitted optional fields and unsupported values.
+- [ ] **05.05** Preflight both banks, other package keys and all slots against the documented limits. Test depth 8 versus 9, 1024 versus 1025 nodes and the 64 KiB default file cap.
+
+## Checkpoint and recovery
+
+- [ ] **05.06** Build a complete candidate value for the inactive bank. Write once during normal ticks with a protected call and require a true result.
+- [ ] **05.07** Read back and compare the candidate before advancing the last accepted sequence. Preserve dirty state and the other bank on failure.
+- [ ] **05.08** Load both banks independently. Choose the highest valid sequence, report fallback and refuse conflicting equal sequences or unsupported newer schemas.
+- [ ] **05.09** Migrate a copy of a prior schema and verify reference integrity before replacing any bank. Preserve the original if migration fails.
+- [ ] **05.10** On reload create a fresh session, invalidate old callbacks, reconcile logical claims and block uncertain physical replacements.
+- [ ] **05.11** Coalesce writes on meaningful changes. Measure serialized size and write latency under repeated activity. Stop admitting growth before either bank can no longer fit.
+- [ ] **05.12** Expose recovery for absent or unreadable storage. Require explicit new-world creation and explain both banks share one file.
+
+## Milestone proof
+
+- [ ] **05.13** Test thrown errors, false returns, malformed data, an interrupted write, a stale bank and memory-only success. Document which cases permit recovery.
+- [ ] **05.14** Switch between identically named worlds with distinct IDs. Confirm clocks, members and pending changes never merge.
+- [ ] **05.15** Cold-start the selected host after two bank rotations. Compare recovered revisions and record actual storage limits, timing and any differences from tagged source.
+- [ ] **05.16** After Phases 6–8 repeat the test with active events, reservations, random streams and decisions in both banks.
+
+## Evidence log
+
+| Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
+| --- | --- | --- | --- |
+| Pending | — | — | — |
