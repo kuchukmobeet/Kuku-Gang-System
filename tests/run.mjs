@@ -10,7 +10,7 @@ const demo = join(sdk, 'bin', 'vise-offline-demo.exe')
 const seed = 42
 const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clock', 'streams', 'replay', 'outcomes',
   'catalog', 'validation', 'sampling', 'harbor', 'copies', 'drafts', 'refresh', 'replacement',
-  'wardrobe', 'attachments', 'atomicity']
+  'wardrobe', 'attachments', 'atomicity', 'territory', 'geometry', 'activation']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -69,9 +69,10 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      const phase02 = read(join(root, 'tests', 'phase02.luau'))
+      const scenarios = ['phase02', 'phase03'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
       appendFileSync(entry, '\nlocal HARBOR = ' + literal(data.originalFaction) + '\n')
-      appendFileSync(entry, read(join(root, 'tests', 'suite.luau')).replace('-- Additional scenarios', () => phase02))
+      appendFileSync(entry, 'local COURTYARD = ' + literal(data.originalTerritory) + '\n')
+      appendFileSync(entry, read(join(root, 'tests', 'suite.luau')).replace('-- Additional scenarios', () => scenarios))
     }
     const run = spawnSync(demo, ['--watch', scripts], {
       cwd: temp, input: '\n'.repeat(cases.length) + 'quit\n', encoding: 'utf8', timeout: 15000, windowsHide: true,

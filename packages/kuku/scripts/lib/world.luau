@@ -1,6 +1,7 @@
 local Records = require("@/records")
 local Sources = require("@/sources")
 local Factions = require("@/factions")
+local Territories = require("@/territories")
 local World = {}
 World.__index = World
 
@@ -10,7 +11,7 @@ function World.new(id, seed, report)
         state = table.freeze({
             worldId = id, sessionId = table.freeze({}), worldRevision = 0,
             records = table.freeze({}), counters = table.freeze({}), retired = table.freeze({}),
-            streams = Sources.streams(seed),
+            streams = Sources.streams(seed), owners = table.freeze({}),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
         report = report, subscribers = {}, publishing = false,
@@ -63,7 +64,11 @@ local function stage(base, command)
     if command.action ~= nil then
         if changes ~= nil then return nil, "mixed-command" end
         local reason
-        changes, reason = Factions.plan(base, command, counters, streams)
+        if command.action == "territory-save" then
+            changes, reason = Territories.plan(base, command, nextState)
+        else
+            changes, reason = Factions.plan(base, command, counters, streams)
+        end
         if not changes then return nil, reason end
     end
     if not Records.list(changes) or #changes == 0 then return nil, "empty-update" end
@@ -74,7 +79,8 @@ local function stage(base, command)
             or (edit.rebind ~= nil and type(edit.rebind) ~= "boolean") then
             return nil, "invalid-edit"
         end
-        if command.action == nil and (edit.kind == "faction" or edit.kind == "appearance" or edit.remove ~= nil) then
+        if command.action == nil and (edit.kind == "faction" or edit.kind == "appearance"
+            or edit.kind == "territory" or edit.remove ~= nil) then
             return nil, "protected-kind"
         end
         local id = edit.id

@@ -1,0 +1,112 @@
+local Records = require("@/records")
+local Catalog = require("@/catalog")
+local Factions = require("@/factions")
+local G = require("@/geometry")
+local Territories = {}
+
+local function validName(text)
+    return type(text) == "string" and text:find("%S") ~= nil
+end
+
+local function restriction(pool, faction)
+    if pool == nil or pool == "inherit_faction" then return true end
+    if not Records.list(pool) or #pool == 0 then return false end
+    local seen = {}
+    for _, pair in ipairs(pool) do
+        if type(pair) ~= "table" or not Catalog.resolve(faction, pair.model, pair.lookId) then return false end
+        local key = pair.model .. "/" .. pair.lookId
+        if seen[key] then return false end
+        seen[key] = true
+    end
+    return true
+end
+
+local function population(p, boundary, faction)
+    if type(p) ~= "table" then return "missing-population" end
+    local min = if p.min == nil then 0 else p.min
+    if not Records.integer(min) or not Records.integer(p.target) or not Records.integer(p.max)
+        or min > p.target or p.target > p.max then return "invalid-counts" end
+    if not G.finite(p.activationDistance) or not G.finite(p.deactivationDistance)
+        or p.activationDistance < boundary.radius or p.activationDistance >= p.deactivationDistance
+        or not G.nonnegative(p.deactivationDelaySeconds) or not G.finite(p.deactivationDelaySeconds * 1000) then
+        return "invalid-activation"
+    end
+    if not restriction(p.modelPool, faction) then return "invalid-model-pool" end
+end
+
+local function anchors(draft, faction)
+    local b, seen = draft.boundary, {}
+    if not Records.list(draft.spawnAnchors) then return "invalid-anchors" end
+    for _, a in ipairs(draft.spawnAnchors) do
+        if type(a) ~= "table" or not Catalog.id(a.id) or seen[a.id] then return "invalid-anchor-id" end
+        seen[a.id] = true
+        if not G.point(a.position) or not G.heading(a.headingRadians) then return "invalid-transform" end
+        if not Records.integer(a.capacity) or a.capacity == 0 or not G.nonnegative(a.weight)
+            or (a.radius ~= nil and not G.nonnegative(a.radius))
+            or (a.spacing ~= nil and not G.nonnegative(a.spacing)) then return "invalid-anchor-limits" end
+        if (a.enabled ~= nil and type(a.enabled) ~= "boolean")
+            or (a.access ~= nil and a.access ~= "inside" and a.access ~= "external")
+            or (a.groundPolicy ~= "probe" and a.groundPolicy ~= "authored") then return "invalid-policy" end
+        if not G.context(b, a.position, b.interior) or (a.floor ~= nil and a.floor ~= b.floor)
+            or (a.access ~= "external" and not G.inside(b, a.position, b.interior)) then return "anchor-outside" end
+        if not restriction(a.allowedLooks, faction) then return "invalid-anchor-looks" end
+    end
+end
+
+function Territories.compile(draft, faction)
+    if type(draft) ~= "table" or draft.schemaVersion ~= 1 or not Catalog.id(draft.id)
+        or not Records.integer(draft.revision) or draft.revision == 0 or not validName(draft.name) then
+        return nil, "invalid-territory"
+    end
+    if not faction or draft.factionId ~= faction.id then return nil, "missing-owner" end
+    local display = draft.display
+    if display ~= nil and (type(display) ~= "table"
+        or (display.label ~= nil and not validName(display.label))
+        or (display.color ~= nil and (type(display.color) ~= "string" or not display.color:match("^#%x%x%x%x%x%x$")))
+        or (display.marker ~= nil and type(display.marker) ~= "boolean")
+        or (display.showBoundary ~= nil and type(display.showBoundary) ~= "boolean")) then
+        return nil, "invalid-display"
+    end
+    local b = draft.boundary
+    local issue = G.validate(b)
+    if issue then return nil, issue end
+    if b.type ~= "circle" then return nil, "polygon-disabled" end
+    if b.interior ~= nil then return nil, "interior-disabled" end
+    if b.floor ~= nil and not Catalog.id(b.floor) then return nil, "invalid-floor" end
+    issue = population(draft.population, b, faction) or anchors(draft, faction)
+    if issue then return nil, issue end
+    return Records.capture(draft)
+end
+
+function Territories.command(view, draft)
+    local row = view.records[draft.id]
+    return {
+        action = "territory-save", id = draft.id, draft = draft,
+        worldId = view.worldId, sessionId = view.sessionId, expectedWorldRevision = view.worldRevision,
+        expectedRevision = if row then row.revision else 0,
+    }
+end
+
+function Territories.plan(base, cmd, nextState)
+    local original = base.records[cmd.id]
+    if not Catalog.id(cmd.id) or type(cmd.draft) ~= "table" or cmd.id ~= cmd.draft.id then
+        return nil, "wrong-draft"
+    end
+    if original and original.kind ~= "territory" then return nil, "occupied-id" end
+    if cmd.expectedRevision ~= (if original then original.revision else 0)
+        or cmd.draft.revision ~= (if original then original.revision else 1) then return nil, "stale-draft" end
+    local draft = table.clone(cmd.draft)
+    draft.revision = cmd.expectedRevision + 1
+    local def, reason = Territories.compile(draft, Factions.find(base, draft.factionId))
+    if not def then return nil, reason end
+    local owners = table.clone(base.owners)
+    local owner = owners[def.id] or def.factionId
+    owners[def.id] = owner
+    nextState.owners = table.freeze(owners)
+    local refs = {def.factionId}
+    if owner ~= def.factionId then table.insert(refs, owner) end
+    return {{kind = "territory", id = def.id, expectedRevision = cmd.expectedRevision,
+        data = def, refs = table.freeze(refs)}}
+end
+
+return table.freeze(Territories)
