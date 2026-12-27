@@ -9,7 +9,7 @@ There are 196 implementation and verification checks. Start at the first uncheck
 - [x] [01 · Project foundation and test harness](01_foundation.md) — 17 checks
 - [x] [02 · Factions, model catalogs and saved looks](02_factions.md) — 16 checks
 - [x] [03 · Territory geometry, capacity and activity data](03_territories.md) — 18 checks
-- [ ] [04 · Member types, attributes and population reconciliation](04_members.md) — 16 checks
+- [x] [04 · Member types, attributes and population reconciliation](04_members.md) — 16 checks
 - [ ] [05 · World slots, checkpoints and recovery](05_checkpoints.md) — 16 checks
 - [ ] [06 · Persistent conflicts and streaming transitions](06_conflicts.md) — 18 checks
 - [ ] [07 · Modular events and resource reservations](07_events.md) — 19 checks

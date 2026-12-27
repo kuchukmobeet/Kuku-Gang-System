@@ -35,6 +35,8 @@
 
 ## Evidence log
 
+[Clean checkout, milestone results and limitations](../phase04.md) · Implementation `4952a95` passed 977 Luau assertions in each fresh session and 236 runner checks. The sandbox and migration scenarios passed. A deliberately incorrect survivor count produced exit code 1.
+
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
 | 04.01–04.02, 04.05–04.07 | 4f029e1, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 775 Luau assertions. Checked all three revision pins, feature loss and disabled accuracy. Both Harbor revisions advanced together to 2, preserving the anchors. Stale patches, missing references and invalid count totals left the world unchanged. | Run `node tests/run.mjs` · [Profile, patch and composition scenarios](../../tests/phase04.luau) |
