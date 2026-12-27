@@ -10,10 +10,10 @@
 
 ## Location and activation
 
-- [ ] **03.01** Create stable territory IDs with initial owner, label, display options, circle, height range and local overrides. Keep current ownership in world state.
-- [ ] **03.02** Validate finite coordinates, positive radii, ordered height limits and heading units. Test two overlapping floors with identical XY positions.
-- [ ] **03.03** Implement the Part 2 entry, exit and delay rules. Trace positions immediately below, at and beyond each boundary.
-- [ ] **03.04** Cancel a pending exit on reentry. Feed invalid player coordinates and verify no fabricated exit or new activation.
+- [x] **03.01** Create stable territory IDs with initial owner, label, display options, circle, height range and local overrides. Keep current ownership in world state.
+- [x] **03.02** Validate finite coordinates, positive radii, ordered height limits and heading units. Test two overlapping floors with identical XY positions.
+- [x] **03.03** Implement the Part 2 entry, exit and delay rules. Trace positions immediately below, at and beyond each boundary.
+- [x] **03.04** Cancel a pending exit on reentry. Feed invalid player coordinates and verify no fabricated exit or new activation.
 - [ ] **03.05** Implement the documented priority for overlapping activations. Allocate shared capacity deterministically and report any shortfall.
 
 ## Placement and population
@@ -35,11 +35,11 @@
 ## Milestone proof
 
 - [ ] **03.16** Load Harbor Courtyard. Confirm two anchors of capacity three meet target six, maximum nine and a conversation capacity of two.
-- [ ] **03.17** Replay the Harbor activation trace using 90 and 120 units and a ten-second exit delay. Verify one activation and one retirement after sustained exit.
+- [x] **03.17** Replay the Harbor activation trace using 90 and 120 units and a ten-second exit delay. Verify one activation and one retirement after sustained exit.
 - [ ] **03.18** Save, reload and compare anchor IDs, routes, spot configuration and ownership references.
 
 ## Evidence log
 
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| 03.01–03.04, 03.17 | 8c181b2, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 483 Luau assertions each. Editing the initial owner preserved world ownership. Tested two floors, all thresholds and invalid samples. One entry at 90 and one retirement after 10 continuous seconds beyond 120. | Run `node tests/run.mjs` · [Territory, geometry and activation tests](../../tests/phase03.luau) |

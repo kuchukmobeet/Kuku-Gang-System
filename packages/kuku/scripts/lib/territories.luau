@@ -2,7 +2,33 @@ local Records = require("@/records")
 local Catalog = require("@/catalog")
 local Factions = require("@/factions")
 local G = require("@/geometry")
+local Placement = require("@/placement")
 local Territories = {}
+Territories.__index = Territories
+
+function Territories.new(limit)
+    return setmetatable({ledger = Placement.new(limit), watches = {}}, Territories)
+end
+
+-- Caller supplies observations and the eligible roster for this tick. No spawning here.
+function Territories:step(state, player, rosters, passes, probe, dispatch)
+    if self.session ~= state.sessionId then
+        assert(self.ledger.count == 0, "unreconciled-bindings")
+        self.session, self.watches = state.sessionId, {}
+        self.ledger.cursor = nil
+    end
+    local requests, transitions = {}, {}
+    for id, row in pairs(state.records) do
+        if row.kind == "territory" then
+            local watch = self.watches[id] or {}
+            self.watches[id] = watch
+            transitions[id] = G.observe(watch, row.data, player, state.clock.worldTimeMs)
+            table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}})
+        end
+    end
+    local tickets, reports = self.ledger:allocate(requests, passes, probe, dispatch)
+    return tickets, reports, transitions
+end
 
 local function validName(text)
     return type(text) == "string" and text:find("%S") ~= nil
