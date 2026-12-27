@@ -60,3 +60,24 @@ The entry registers a tick for an in-memory sandbox and an optional read-only me
 Follow the [SDK setup](../README.md#offline-tests) and run `node tests/run.mjs`. [The runner](../tests/run.mjs) creates temporary package trees and removes them on exit. The first run loads the original package. Two additional processes load instrumented copies, count module initializations and execute [the Luau suite](../tests/suite.luau) with [fake adapters](../tests/fake.luau). The loader requires positive completion markers because the demo can exit successfully after a script error.
 
 [Fixture extraction](../tests/fixtures.mjs) uses the six JSON blocks normalized to LF, with a revision derived from their SHA-256 digest. Part 3 adds two definitions and patches the existing faction and territory at their expected revisions. The runner rejects missing or repeated blocks, malformed JSON, duplicate root IDs and stale patches. The replay uses Harbor IDs, revisions and population from those fixtures. It compares the whole resulting world except the per-session token and compares streams separately. Facts retain array order. Trace lengths are checked before comparison.
+
+## 01.17 · Milestone run
+
+Tested implementation `4c99507` in a clean detached Git worktree on Windows x64, Node.js v24.24.0 and the offline SDK listed above. The package tree is shown under 01.02–01.05. The runner confirmed native availability was false. No game launch or installation changes were involved.
+
+```text
+node tests/run.mjs
+PASS six fixtures, 9 roots, two patches and five rejection cases. Revision c08e6f11e2c2859e, seed 42
+PASS unmodified VISE package
+PASS 159 Luau assertions, 5 module initializations, loader, capabilities, menu, adapter, transactions, clock, streams, replay, outcomes
+PASS 159 Luau assertions, 5 module initializations, loader, capabilities, menu, adapter, transactions, clock, streams, replay, outcomes
+PASS identical snapshots, facts and streams across two fresh VMs. 111 runner assertions.
+```
+
+Exit code was 0. `git status --porcelain` was empty before and after. Each replay committed five batches, emitted six facts and ended at 500 ms with 0.25 ms carried. In the competing edit test the first batch committed two records. The second proposal presented the same original revision, returned `stale-world` and preserved the exact state object. Separate late record and reference failures discarded staged IDs and draws.
+
+For a negative control in the temporary worktree, change the expected `next-tick` value in `tests/suite.luau` from 250 to 251 and run the same command. Observed exit code 1 and this diagnostic, then restored and checked the worktree.
+
+```json
+{"fixture":"c08e6f11e2c2859e","seed":42,"scenario":"adapter","expected":"251","observed":"250","check":"next-tick"}
+```

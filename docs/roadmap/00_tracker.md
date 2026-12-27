@@ -4,9 +4,9 @@
 
 ## Milestones
 
-Start at Phase 01. There are 196 implementation and verification checks. The boxes below summarize phases and do not add to the task count.
+There are 196 implementation and verification checks. Start at the first unchecked phase. The boxes below summarize phases and do not add to the task count.
 
-- [ ] [01 · Project foundation and test harness](01_foundation.md) — 17 checks
+- [x] [01 · Project foundation and test harness](01_foundation.md) — 17 checks
 - [ ] [02 · Factions, model catalogs and saved looks](02_factions.md) — 16 checks
 - [ ] [03 · Territory geometry, capacity and activity data](03_territories.md) — 18 checks
 - [ ] [04 · Member types, attributes and population reconciliation](04_members.md) — 16 checks
