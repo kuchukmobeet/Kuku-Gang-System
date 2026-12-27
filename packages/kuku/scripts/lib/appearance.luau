@@ -46,23 +46,37 @@ function Appearance:reconcile(state)
     end
 end
 
-function Appearance:queue(id)
-    local state = self.world.state
-    local row = Factions.member(state, id)
-    if not row or row.kind ~= "appearance" then return nil, "missing-member" end
-    local desired = row.data.desired
-    local reason = Catalog.checkLook(desired.model, desired.look)
+function Appearance.preflight(desired, body)
+    local reason = Catalog.checkLook(desired.model, desired.look, desired.allowedSlots)
     if reason then return nil, reason end
-    if desired.look.accessories ~= nil and not Appearance.support.accessories then
-        return nil, "accessories-disabled"
+    if not Appearance.support.accessories then
+        if desired.look.accessories ~= nil then return nil, "accessories-disabled" end
+        for _, piece in ipairs(desired.look.pieces or {}) do
+            if Catalog.accessories[piece.slot] then return nil, "accessories-disabled" end
+        end
     end
     if desired.look.cosmeticProp ~= nil and not Appearance.support.cosmeticProps then
         return nil, "attachment-disabled"
     end
+    local preserved = {}
+    if body ~= nil then
+        if type(body) ~= "table" then return nil, "invalid-body" end
+        for slot in pairs(Catalog.body) do preserved[slot] = body[slot] end
+    end
+    return Records.capture(preserved)
+end
+
+function Appearance:queue(id, body)
+    local state = self.world.state
+    local row = Factions.member(state, id)
+    if not row or row.kind ~= "appearance" then return nil, "missing-member" end
+    local desired = row.data.desired
+    local preserved, reason = Appearance.preflight(desired, body)
+    if not preserved then return nil, reason end
     if self.pending[id] and current(state, self.pending[id]) then return nil, "already-pending" end
     local job = table.freeze({
         id = id, sessionId = state.sessionId, row = row, generation = row.data.generation,
-        preserve = Catalog.body, desired = desired,
+        preserve = Catalog.body, body = preserved, desired = desired,
     })
     self.pending[id] = job
     return job

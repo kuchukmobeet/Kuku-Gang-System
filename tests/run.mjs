@@ -9,7 +9,8 @@ const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-L
 const demo = join(sdk, 'bin', 'vise-offline-demo.exe')
 const seed = 42
 const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clock', 'streams', 'replay', 'outcomes',
-  'catalog', 'validation', 'sampling', 'harbor', 'copies', 'drafts', 'refresh', 'replacement']
+  'catalog', 'validation', 'sampling', 'harbor', 'copies', 'drafts', 'refresh', 'replacement',
+  'wardrobe', 'attachments', 'atomicity']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -99,7 +100,7 @@ function session(data, instrument) {
     check('complete-suite', 1, done.length)
     check('host-errors', 0, hostErrors)
     const traces = {}
-    for (const key of ['snapshot', 'facts', 'streams']) {
+    for (const key of ['snapshot', 'facts', 'streams', 'harbor']) {
       const prefix = 'TRACE ' + key + ' '
       const sizes = lines.filter(line => line.startsWith('SIZE ' + key + ' '))
       check('trace-' + key, 1, sizes.length)
@@ -130,7 +131,7 @@ try {
   const second = session(data, true)
   scenario = 'compare'
   for (const key of Object.keys(first)) check(key, true, first[key] === second[key])
-  console.log('PASS identical snapshots, facts and streams across two fresh VMs. ' + assertions + ' runner assertions.')
+  console.log('PASS identical snapshots, facts, streams and reloaded Harbor selection across two fresh VMs. ' + assertions + ' runner assertions.')
 } catch {
   console.error(JSON.stringify({ fixture, seed, scenario, expected: 'completed', observed: 'error', ...failure }))
   process.exitCode = 1

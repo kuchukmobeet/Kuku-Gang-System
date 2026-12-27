@@ -1,3 +1,5 @@
+local Catalog = require("@/catalog")
+
 local function mutable(source)
     if type(source) ~= "table" then return source end
     local out = {}
@@ -137,6 +139,7 @@ test("harbor", function()
     equal("model-id", "a_m_y_skater_01", saved.data.desired.model)
     equal("look-id", "default", saved.data.desired.lookId)
     equal("tuple", true, normalize(choice) == normalize(saved.data.desired))
+    trace("harbor", {member = saved.data, stream = restored.state.streams.appearance})
     reject(restored, action(restored, "assign", {members = {"dock_1"}}), "already-assigned")
     equal("no-redraw", w.state.streams.appearance.state, restored.state.streams.appearance.state)
     reject(restored, action(w, "reroll", {members = {"dock_1"}}), "wrong-session")
@@ -264,4 +267,106 @@ test("replacement", function()
     equal("second", true, w:apply(action(w, "duplicate", {}, "faction_1")))
     reject(w, action(w, "delete", {replacementId = "faction_2"}, "faction_1"), "unsupported-reference")
     equal("unreferenced", true, w:apply(action(w, "delete", {}, "faction_2")))
+end)
+
+local function clothing(slot)
+    local draft = mutable(HARBOR)
+    local model = draft.models[1]
+    model.allowedSlots = {"top", "hat"}
+    model.hash = "0xFEDCBA9876543210"
+    model.looks[1] = {
+        id = "default", kind = "pieces", weight = 1, source = "offline fixture", build = "1.0.2.1",
+        pieces = {{model = model.model, slot = slot, item = "0xFFAB00CD", variant = "0x00000001"}},
+    }
+    return draft
+end
+
+test("wardrobe", function()
+    local w, controller = setup()
+    local jobs = controller.appearance
+    equal("save", true, save(w, clothing("top")))
+    equal("assign", true, w:apply(action(w, "assign", {members = {"a"}})))
+    local body = {head = "face", hair = "waves", skin = "skin", eyes = "eyes", body = "body", top = "old"}
+    local job = assert(jobs:queue("a", body))
+    body.head = "edited"
+    equal("copied", "face", job.body.head)
+    equal("old-clothes", nil, job.body.top)
+    equal("immutable", false, pcall(function() job.body.hair = "other" end))
+    for slot in pairs(Catalog.body) do equal("protected", true, job.body[slot] ~= nil) end
+    equal("hash", "0xFEDCBA9876543210", Factions.member(World.reopen(w:save()).state, "a").data.desired.hash)
+    equal("observed", true, jobs:complete(job, "unknown"))
+    equal("unknown", nil, jobs.applied.a.lookId)
+    equal("no-false-fallback", nil, jobs.applied.a.fallback)
+    local function invalid(expected, mutate)
+        local draft = clothing("top")
+        local look = draft.models[1].looks[1]
+        mutate(look, look.pieces[1])
+        local def, reason = Catalog.compile(draft)
+        equal("blocked", nil, def)
+        equal("reason", expected, reason)
+        local desired = mutable(job.desired)
+        mutate(desired.look, desired.look.pieces[1])
+        local pending, issue = Appearance.preflight(desired)
+        equal("not-scheduled", nil, pending)
+        equal("preflight", expected, issue)
+    end
+    invalid("missing-variant", function(_, p) p.variant = nil end)
+    invalid("incompatible-slot", function(_, p) p.slot = "skin" end)
+    invalid("incompatible-slot", function(_, p) p.slot = "legs" end)
+    invalid("incompatible-slot", function(l, p) l.pieces[2] = p end)
+    invalid("incompatible-piece", function(_, p) p.model = "other" end)
+    invalid("slot-conflict", function(l) l.conflicts = {"top"} end)
+end)
+
+test("attachments", function()
+    local w, controller = setup()
+    local jobs = controller.appearance
+    local draft = clothing("hat")
+    equal("stored-offline", true, save(w, draft))
+    equal("assign", true, w:apply(action(w, "assign", {members = {"hat"}})))
+    local job, reason = jobs:queue("hat")
+    equal("no-accessory", nil, job)
+    equal("accessory", "accessories-disabled", reason)
+    local nextDef = mutable(Factions.find(w.state, FACTION))
+    local look = nextDef.models[1].looks[1]
+    look.pieces[1].slot = "top"
+    look.cosmeticProp = {id = "test_bag", verification = "verified"}
+    equal("update", true, save(w, nextDef))
+    equal("new-member", true, w:apply(action(w, "assign", {members = {"bag"}})))
+    local attachment, issue = jobs:queue("bag")
+    equal("no-prop", nil, attachment)
+    equal("prop", "attachment-disabled", issue)
+    equal("no-work", nil, next(jobs.pending))
+    equal("default-budget", nil, jobs:reserveProp("bag"))
+    local budget = Appearance.new(w, 1)
+    local token = assert(budget:reserveProp("bag"))
+    equal("consumed", 1, budget.propCount)
+    equal("full", nil, budget:reserveProp("hat"))
+    equal("wrong-owner", false, budget:releaseProp("hat", token))
+    equal("release", true, budget:releaseProp("bag", token))
+    equal("reused", true, budget:reserveProp("bag") ~= nil)
+    equal("late-release", false, budget:releaseProp("bag", token))
+    equal("occupied", 1, budget.propCount)
+end)
+
+test("atomicity", function()
+    local w = setup()
+    equal("created", true, save(w, HARBOR))
+    equal("first", true, w:apply(action(w, "assign", {members = {"a"}})))
+    local second = dressed()
+    equal("new-default", true, save(w, second))
+    equal("second", true, w:apply(action(w, "assign", {members = {"b"}})))
+    local replacement = mutable(HARBOR)
+    replacement.id = "other"
+    equal("replacement", true, save(w, replacement))
+    local before = w.state
+    reject(w, action(w, "delete", {replacementId = "other"}), "missing-look")
+    equal("no-partial-migration", FACTION, Factions.member(w.state, "a").data.desired.factionId)
+    reject(w, action(w, "refresh", {members = {"b", "a"}}), "missing-look")
+    reject(w, action(w, "reroll", {members = {"a", "missing"}}), "wrong-member")
+    equal("no-draw", before.streams.appearance.state, w.state.streams.appearance.state)
+    equal("retained", "default", Factions.member(w.state, "a").data.desired.lookId)
+    equal("new-assignment", "uniform", Factions.member(w.state, "b").data.desired.lookId)
+    equal("reroll", true, w:apply(action(w, "reroll", {members = {"a"}})))
+    equal("switched", "uniform", Factions.member(w.state, "a").data.desired.lookId)
 end)

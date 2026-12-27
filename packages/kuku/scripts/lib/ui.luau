@@ -46,7 +46,7 @@ function UI:factionMenu(ui)
     if self.draft then
         ui.text(self.draft.name)
         for _, model in ipairs(self.draft.models) do
-            ui.text(model.model .. " / " .. model.verification)
+            ui.text(model.model .. " / " .. model.verification .. " / Offline only")
             if ui.slider_float then
                 local value, changed = ui.slider_float("Weight " .. model.model, model.weight, 0, 100)
                 if changed then model.weight = value end

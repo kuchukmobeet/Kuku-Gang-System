@@ -34,12 +34,13 @@ end
 
 -- These slots must survive every clothing operation, including whole outfits.
 Catalog.body = table.freeze({head = true, skin = true, hair = true, body = true, eyes = true})
-local slots = {top = true, legs = true, shoes = true, hat = true, glasses = true, watch = true, necklace = true}
+local slots = {top = true, legs = true, shoes = true}
+Catalog.accessories = table.freeze({hat = true, glasses = true, watch = true, necklace = true})
 
-function Catalog.checkLook(model, look)
+function Catalog.checkLook(model, look, allowedSlots)
     if look.model ~= model then return "incompatible-model" end
     if look.kind == "model_default" then
-        if look.outfit or look.pieces then return "mixed-look" end
+        if look.outfit ~= nil or look.pieces ~= nil then return "mixed-look" end
     elseif look.kind == "outfit" then
         if not hex(look.outfit, 8) or look.pieces ~= nil then return "invalid-outfit" end
     elseif look.kind == "pieces" then
@@ -47,7 +48,8 @@ function Catalog.checkLook(model, look)
         local occupied = {}
         for _, piece in ipairs(look.pieces) do
             if type(piece) ~= "table" or piece.model ~= model then return "incompatible-piece" end
-            if not slots[piece.slot] or occupied[piece.slot] then return "incompatible-slot" end
+            if not (slots[piece.slot] or Catalog.accessories[piece.slot]) or occupied[piece.slot]
+                or (allowedSlots and not table.find(allowedSlots, piece.slot)) then return "incompatible-slot" end
             if not hex(piece.item, 8) then return "invalid-item" end
             if not hex(piece.variant, 8) then return "missing-variant" end
             occupied[piece.slot] = true
@@ -83,6 +85,12 @@ function Catalog.compile(input)
         if seen[model.model] then return nil, "duplicate-model" end
         seen[model.model] = true
         if not metadata(model) then return nil, "invalid-metadata" end
+        if model.allowedSlots ~= nil then
+            if not Records.list(model.allowedSlots) then return nil, "invalid-slots" end
+            for _, slot in ipairs(model.allowedSlots) do
+                if not (slots[slot] or Catalog.accessories[slot]) then return nil, "invalid-slots" end
+            end
+        end
         if not weight(model.weight) then return nil, "invalid-weight" end
         if not Records.list(original.looks) or #original.looks == 0 then return nil, "empty-looks" end
         local byId, subtotal = {}, 0
@@ -95,7 +103,7 @@ function Catalog.compile(input)
             if look.model == nil then look.model = model.model end
             if look.variation == nil then look.variation = "base" end
             if not Catalog.id(look.variation) then return nil, "invalid-variation" end
-            local reason = Catalog.checkLook(model.model, look)
+            local reason = Catalog.checkLook(model.model, look, model.allowedSlots)
             if reason then return nil, reason end
             if not weight(look.weight) then return nil, "invalid-weight" end
             byId[look.id] = look
@@ -157,6 +165,7 @@ local function resolve(def, model, look)
         factionId = def.id, factionRevision = def.revision, model = model.model, hash = model.hash,
         modelRevision = model.revision, lookId = look.id, lookRevision = look.revision,
         variation = look.variation, look = look, usesDefault = model.defaultLookId == look.id,
+        allowedSlots = model.allowedSlots,
     })
 end
 

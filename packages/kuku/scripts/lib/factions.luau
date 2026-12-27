@@ -97,19 +97,21 @@ local function remove(base, cmd, def)
     if cmd.replacementId ~= nil and (not replacement or replacement.id == def.id) then
         return nil, "invalid-replacement"
     end
-    local edits = {}
-    for _, row in pairs(base.records) do
-        if table.find(row.refs, def.id) then
-            if not replacement then return nil, "in-use" end
-            -- Other domains must provide their own typed migration before removal.
-            if row.kind ~= "appearance" then return nil, "unsupported-reference" end
-            local prior = row.data.desired
-            local choice, reason = Catalog.resolve(replacement, prior.model, prior.lookId)
-            if not choice then return nil, reason end
-            table.insert(edits, appearanceEdit(row.data.memberId, choice, row))
-        end
+    local edits, dependents = {}, {}
+    for id, row in pairs(base.records) do
+        if table.find(row.refs, def.id) then table.insert(dependents, id) end
     end
-    table.sort(edits, function(a, b) return a.id < b.id end)
+    table.sort(dependents)
+    for _, id in ipairs(dependents) do
+        local row = base.records[id]
+        if not replacement then return nil, "in-use" end
+        -- Other domains must provide their own typed migration before removal.
+        if row.kind ~= "appearance" then return nil, "unsupported-reference" end
+        local prior = row.data.desired
+        local choice, reason = Catalog.resolve(replacement, prior.model, prior.lookId)
+        if not choice then return nil, reason end
+        table.insert(edits, appearanceEdit(row.data.memberId, choice, row))
+    end
     table.insert(edits, {kind = "faction", id = def.id, expectedRevision = def.revision, remove = true, data = def})
     return edits
 end

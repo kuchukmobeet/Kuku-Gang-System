@@ -18,15 +18,15 @@
 
 ## Selection and edits
 
-- [ ] **02.06** Select a model then a compatible look with the appearance stream. Save model, look, variation and source revisions on first assignment.
-- [ ] **02.07** Test zero-weight exclusion, one eligible choice, a boundary draw and missing catalog entries. Confirm a reload consumes no extra draw.
-- [ ] **02.08** Keep desired appearance separate from applied appearance. Report a named fallback without overwriting the original choice.
-- [ ] **02.09** Implement immutable built-ins and editable copies. Duplicate with a new identity and verify edits leave the original unchanged.
-- [ ] **02.10** Implement rename, explicit refresh, reroll and deletion with reference checks. Stage any replacement and dependent updates as one operation.
+- [x] **02.06** Select a model then a compatible look with the appearance stream. Save model, look, variation and source revisions on first assignment.
+- [x] **02.07** Test zero-weight exclusion, one eligible choice, a boundary draw and missing catalog entries. Confirm a reload consumes no extra draw.
+- [x] **02.08** Keep desired appearance separate from applied appearance. Report a named fallback without overwriting the original choice.
+- [x] **02.09** Implement immutable built-ins and editable copies. Duplicate with a new identity and verify edits leave the original unchanged.
+- [x] **02.10** Implement rename, explicit refresh, reroll and deletion with reference checks. Stage any replacement and dependent updates as one operation.
 
 ## Catalog preparation
 
-- [ ] **02.11** Prepare a candidate list of fictional built-ins with distinct visual requirements. Mark untested combinations visibly and keep unavailable entries out of live selection.
+- [x] **02.11** Prepare a candidate list of fictional built-ins with distinct visual requirements. Mark untested combinations visibly and keep unavailable entries out of live selection.
 - [ ] **02.12** Record body pieces that must survive clothing changes. Reject incompatible slots and missing variants before scheduling an appearance job.
 - [ ] **02.13** Track accessory and cosmetic prop support separately. Keep unverified attachments disabled and budget any owned prop separately.
 
@@ -41,3 +41,4 @@
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
 | 02.01–02.05 | 7d9940c, Windows x64, VISE Offline Luau 0.1.0 | Both runs passed 220 Luau assertions each. Two models resolved their own defaults. A 64-bit hash survived recompilation. Default, outfit and piece records passed. Seventeen malformed catalog cases failed as expected. | Run `node tests/run.mjs` · [Catalog and validation cases](../../tests/phase02.luau) |
+| 02.06–02.11 | c1f3749, same SDK and command | Each session passed 332 assertions. Selection used two draws, preserved source revisions and replayed without redrawing. Fallback retained the uniform. Copied and edited Tideworks via the fake menu. Verified atomic replacement and blocked unsafe deletion. Both fictional concepts are untested and live selection is disabled. | [Sampling, Harbor, copies, refresh and replacement](../../tests/phase02.luau) |
