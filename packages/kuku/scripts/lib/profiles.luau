@@ -152,6 +152,12 @@ function Profiles.validate(state)
                 local _, reason = Profiles.composition(state, Factions.find(state, def.factionId), def, p.composition, p.target)
                 if reason then return reason end
             end
+            local mapping = state.mappings[def.id]
+            if mapping and not mapping.pending then
+                local _, reason = Profiles.composition(state, Factions.find(state, state.owners[def.id]),
+                    def, mapping.composition, p.target)
+                if reason then return reason end
+            end
         end
     end
 end

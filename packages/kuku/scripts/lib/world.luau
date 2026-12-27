@@ -3,6 +3,7 @@ local Sources = require("@/sources")
 local Factions = require("@/factions")
 local Territories = require("@/territories")
 local Profiles = require("@/profiles")
+local Members = require("@/members")
 local World = {}
 World.__index = World
 
@@ -13,6 +14,7 @@ function World.new(id, seed, report, support)
             worldId = id, sessionId = table.freeze({}), worldRevision = 0,
             records = table.freeze({}), counters = table.freeze({}), retired = table.freeze({}),
             streams = Sources.streams(seed), owners = table.freeze({}),
+            mappings = table.freeze({}), pending = table.freeze({}),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
         support = support or {}, report = report, subscribers = {}, publishing = false,
@@ -65,7 +67,14 @@ local function stage(base, command, support)
     if command.action ~= nil then
         if changes ~= nil then return nil, "mixed-command" end
         local reason
-        if command.action == "member-patch" or command.action == "profile-save" then
+        local action = command.action
+        if action == "reconcile" or action == "claim" or action == "release" or action == "transfer"
+            or action == "refresh-member" or action == "death" then
+            changes, reason = Members.plan(base, command, nextState, counters, streams)
+            if changes and action == "reconcile" and #changes == 0 and not base.pending[command.area] then
+                return base, table.freeze({})
+            end
+        elseif action == "member-patch" or action == "profile-save" then
             changes, reason = Profiles.plan(base, command, nextState, support)
         elseif command.action == "territory-save" then
             changes, reason = Territories.plan(base, command, nextState)
@@ -74,7 +83,7 @@ local function stage(base, command, support)
         end
         if not changes then return nil, reason end
     end
-    if not Records.list(changes) or #changes == 0 then return nil, "empty-update" end
+    if not Records.list(changes) or (#changes == 0 and command.action ~= "reconcile") then return nil, "empty-update" end
     local facts, seen = {}, {}
     for index, edit in ipairs(changes) do
         if type(edit) ~= "table" or not Records.id(edit.kind) or #edit.kind > 60
@@ -135,14 +144,45 @@ local function stage(base, command, support)
         end
     end
     nextState.records = table.freeze(rows)
-    if command.action ~= nil then
+    if command.action == "profile-save" or command.action == "member-patch" or command.action == "territory-save"
+        or command.action == "save" or command.action == "duplicate" then
         local issue = Profiles.validate(nextState)
         if issue then return nil, issue end
     end
+    local pending = table.clone(nextState.pending)
+    if command.action == "release" or command.action == "death" then pending[command.area] = true end
+    for id in pairs(seen) do
+        local row = rows[id]
+        if row and row.kind == "territory" then
+            local mapping = nextState.mappings[id]
+            if mapping and mapping.pending then pending[id] = nil
+            elseif mapping or row.data.population.composition then pending[id] = true end
+        end
+    end
+    nextState.pending = table.freeze(pending)
     nextState.retired = table.freeze(retired)
     nextState.counters = table.freeze(counters)
     nextState.streams = table.freeze(streams)
     return table.freeze(nextState), table.freeze(facts)
+end
+
+function World:reconcileNext()
+    local area
+    for id in pairs(self.state.pending) do
+        if not area or id < area then area = id end
+    end
+    if not area then return true end
+    return self:apply(Members.command(self.state, "reconcile", area))
+end
+
+-- Only eligible residents can request a new placement. Held bindings remain
+-- in the shared ledger until their independent departure is confirmed.
+function World:placeResidents(runtime, player, passes, probe, dispatch, environment)
+    local rosters = {}
+    for id in pairs(self.state.owners) do
+        rosters[id] = Members.report(self.state, id, runtime.ledger).roster
+    end
+    return runtime:step(self.state, player, rosters, passes, probe, dispatch, environment)
 end
 
 function World:apply(command)

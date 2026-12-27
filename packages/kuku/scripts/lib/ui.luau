@@ -155,6 +155,8 @@ function UI:tick(seconds)
         end
         if not ok then self.host:report(reason) end
     end
+    local ok, reason = self.world:reconcileNext()
+    if not ok then self.host:report(reason) end
     self.view = self.world.state
 end
 

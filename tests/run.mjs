@@ -13,7 +13,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'wardrobe', 'attachments', 'atomicity', 'territory', 'geometry', 'activation',
   'overlap', 'placement', 'capacity', 'probes', 'shortfall',
   'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft',
-  'member-patch', 'profiles', 'recognition', 'composition']
+  'member-patch', 'profiles', 'recognition', 'composition',
+  'population', 'resident-reload', 'claims', 'logical', 'transfer', 'history', 'pinned', 'migration']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -105,7 +106,7 @@ function session(data, instrument) {
     check('complete-suite', 1, done.length)
     check('host-errors', 0, hostErrors)
     const traces = {}
-    for (const key of ['snapshot', 'facts', 'streams', 'harbor', 'courtyard']) {
+    for (const key of ['snapshot', 'facts', 'streams', 'harbor', 'courtyard', 'residents']) {
       const prefix = 'TRACE ' + key + ' '
       const sizes = lines.filter(line => line.startsWith('SIZE ' + key + ' '))
       check('trace-' + key, 1, sizes.length)

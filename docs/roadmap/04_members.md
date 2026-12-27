@@ -10,16 +10,16 @@
 
 ## Type definitions
 
-- [ ] **04.01** Create separate visual, AI and faction member type registries. Resolve each reference against the pinned revision.
-- [ ] **04.02** Validate required visual features and approved variations. Reject a variation that removes an identifying feature.
+- [x] **04.01** Create separate visual, AI and faction member type registries. Resolve each reference against the pinned revision.
+- [x] **04.02** Validate required visual features and approved variations. Reject a variation that removes an identifying feature.
 - [ ] **04.03** Use vanilla_default for unspecified behavior. Track explicit overrides, duration, interruption and restoration for each supported adjustment.
 - [ ] **04.04** Keep configured maximum, initial and last observed health separate. Reject unsupported ranges and preserve unknown observations.
-- [ ] **04.05** Keep accuracy inactive until units, valid range and readback have been established on the target host.
-- [ ] **04.06** Apply the Part 3 patches at expected revision 1. Preserve the original anchors, advance both edited records to 2 and reject stale reapplication.
+- [x] **04.05** Keep accuracy inactive until units, valid range and readback have been established on the target host.
+- [x] **04.06** Apply the Part 3 patches at expected revision 1. Preserve the original anchors, advance both edited records to 2 and reject stale reapplication.
 
 ## Population reconciliation
 
-- [ ] **04.07** Validate every composition row against its owning faction. Reject duplicates, negative or fractional counts and totals inconsistent with the target.
+- [x] **04.07** Validate every composition row against its owning faction. Reject duplicates, negative or fractional counts and totals inconsistent with the target.
 - [ ] **04.08** Build a deterministic difference between requested counts and existing eligible records. Allocate IDs only for a genuine shortage.
 - [ ] **04.09** Keep logical membership independent of live bindings and placement capacity. Explain unplaced, pending, reserved, retiring and unknown states.
 - [ ] **04.10** Retire surplus members in the documented order. Protect active claims and queue reconciliation when a claim ends.
@@ -37,4 +37,4 @@
 
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| 04.01–04.02, 04.05–04.07 | 4f029e1, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 775 Luau assertions. Checked all three revision pins, feature loss and disabled accuracy. Both Harbor revisions advanced together to 2, preserving the anchors. Stale patches, missing references and invalid count totals left the world unchanged. | Run `node tests/run.mjs` · [Profile, patch and composition scenarios](../../tests/phase04.luau) |

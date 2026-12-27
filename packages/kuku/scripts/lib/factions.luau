@@ -57,7 +57,7 @@ function Factions.member(state, id)
     return state.records["appearance_" .. id]
 end
 
-local function appearanceEdit(id, desired, old)
+function Factions.appearanceEdit(id, desired, old)
     local revision = if old then old.revision else 0
     return {
         kind = "appearance", id = "appearance_" .. id, expectedRevision = revision,
@@ -71,6 +71,7 @@ local function memberChanges(base, cmd, def, streams)
     local edits = {}
     for _, memberId in ipairs(cmd.members) do
         if not Catalog.id(memberId) or #memberId > 69 then return nil, "invalid-member" end
+        if base.records[memberId] and base.records[memberId].kind == "resident" then return nil, "managed-member" end
         local row = Factions.member(base, memberId)
         if row and row.kind ~= "appearance" then return nil, "occupied-member" end
         if cmd.action == "assign" then
@@ -87,7 +88,7 @@ local function memberChanges(base, cmd, def, streams)
             if choice then streams.appearance = result end
         end
         if not choice then return nil, result end
-        table.insert(edits, appearanceEdit(memberId, choice, row))
+        table.insert(edits, Factions.appearanceEdit(memberId, choice, row))
     end
     return edits
 end
@@ -110,7 +111,7 @@ local function remove(base, cmd, def)
         local prior = row.data.desired
         local choice, reason = Catalog.resolve(replacement, prior.model, prior.lookId)
         if not choice then return nil, reason end
-        table.insert(edits, appearanceEdit(row.data.memberId, choice, row))
+        table.insert(edits, Factions.appearanceEdit(row.data.memberId, choice, row))
     end
     table.insert(edits, {kind = "faction", id = def.id, expectedRevision = def.revision, remove = true, data = def})
     return edits
