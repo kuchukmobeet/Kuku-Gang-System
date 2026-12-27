@@ -24,6 +24,7 @@ test("territory", function()
     equal("revision", 1, w.state.records[AREA].revision)
     equal("marker", true, w.state.records[AREA].data.display.marker)
     equal("local-pool", "default", w.state.records[AREA].data.population.modelPool[1].lookId)
+    reject(w, action(w, "save", {draft = dressed()}), "territory-look-in-use")
     local changed = site()
     changed.factionId, changed.name = "tideworks", "New courtyard"
     equal("edit", true, w:apply(Territories.command(w.state, changed)))
@@ -220,6 +221,15 @@ test("probes", function()
     equal("attempt-budget", 8, count)
     equal("wrong-floor", 0, #tickets)
     equal("reason", true, report[AREA].reasons["wrong-floor"])
+    local w = setup()
+    assert(save(w, HARBOR))
+    assert(w:apply(Territories.command(w.state, COURTYARD)))
+    local dispatched = false
+    local unproven, deferred = Territories.new(6):step(w.state, point, {[AREA] = roster("p", 1)}, 1,
+        nil, function() dispatched = true end, {live = true})
+    equal("unproven", 0, #unproven)
+    equal("blocked-dispatch", false, dispatched)
+    equal("blocked-ground", true, deferred[AREA].reasons["ground-unverified"])
 end)
 
 test("shortfall", function()
@@ -414,4 +424,39 @@ test("courtyard", function()
     equal("slot", "west", row.data.activitySpots[1].slots[1].id)
     trace("courtyard", {owners = reopened.state.owners, refs = row.refs, routes = row.data.routes,
         anchors = {row.data.spawnAnchors[1].id, row.data.spawnAnchors[2].id}, spots = row.data.activitySpots})
+end)
+
+test("territory-draft", function()
+    local w, controller, fake = setup()
+    assert(save(w, HARBOR))
+    assert(w:apply(Territories.command(w.state, COURTYARD)))
+    fake.tick(0)
+    local source = Territories.builtins.tideworks_quay
+    reject(w, Territories.command(w.state, source), "read-only")
+    equal("immutable", false, pcall(function() source.population.target = 1 end))
+    local lines = {}
+    fake.api.ui.text = function(text) lines[text] = true end
+    fake.api.ui.button = function(label) return label == "Duplicate Tideworks Quay" end
+    fake.menu()
+    equal("draft", "tideworks_quay_1", controller.draft.id)
+    fake.api.ui.button = function(label) return label == "Initial owner " .. FACTION or label == "Save territory" end
+    fake.api.ui.slider_float = function() return 5, true end
+    fake.api.ui.slider_int = function() return 3, true end
+    fake.menu()
+    equal("warning", true, lines["Insufficient anchor capacity"])
+    equal("overlap", true, lines["Activation overlaps " .. AREA])
+    local before = w.state
+    fake.tick(0)
+    equal("validation", "invalid-waypoint", controller.issue)
+    equal("unchanged", true, w.state == before)
+    equal("kept", 5, controller.draft.boundary.radius)
+    fake.api.ui.slider_float = function() return 20, true end
+    fake.menu()
+    fake.tick(0)
+    equal("saved", nil, controller.draft)
+    local saved = w.state.records.tideworks_quay_1.data
+    equal("copy-radius", 20, saved.boundary.radius)
+    equal("original-radius", 25, source.boundary.radius)
+    equal("copy-owner", FACTION, w.state.owners.tideworks_quay_1)
+    equal("no-natives", 0, fake.calls)
 end)

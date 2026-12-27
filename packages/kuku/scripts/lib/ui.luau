@@ -1,6 +1,7 @@
 local Records = require("@/records")
 local Factions = require("@/factions")
 local Appearance = require("@/appearance")
+local Territories = require("@/territories")
 local UI = {}
 UI.__index = UI
 
@@ -29,7 +30,22 @@ function UI:editFaction(id, initial)
     return true
 end
 
-function UI:saveFaction()
+function UI:editTerritory(id, template)
+    if self.pendingDraft then return false, "pending" end
+    if Territories.builtins[id] then return false, "read-only" end
+    local row = self.view.records[id]
+    if row and row.kind ~= "territory" then return false, "occupied-id" end
+    local source = if row then row.data else template
+    if not source then return false, "missing-territory" end
+    self.draft = editable(source)
+    self.draft.id = id
+    if not row then self.draft.revision = 1 end
+    self.base = Territories.command(self.view, self.draft)
+    self.issue = nil
+    return true
+end
+
+function UI:saveDraft()
     if self.pendingDraft or not self.draft then return false, "draft-unavailable" end
     local request = table.clone(self.base)
     request.draft = self.draft
@@ -38,11 +54,53 @@ function UI:saveFaction()
     return ok, reason
 end
 
+function UI:saveFaction()
+    if not self.base or self.base.action ~= "save" then return false, "wrong-draft" end
+    return self:saveDraft()
+end
+
+function UI:territoryMenu(ui)
+    ui.text("Territories (in memory, unverified)")
+    if self.draft then
+        local d = self.draft
+        ui.text(d.name .. " / Initial faction " .. d.factionId)
+        if ui.slider_float then
+            local value, changed = ui.slider_float("Radius", d.boundary.radius, 1, d.population.activationDistance)
+            if changed then d.boundary.radius = value end
+        end
+        if ui.slider_int then
+            local value, changed = ui.slider_int("Target", d.population.target, d.population.min or 0, d.population.max)
+            if changed then d.population.target = value end
+        end
+        local capacity, overlaps = Territories.warnings(self.view, d)
+        ui.text("Anchor capacity " .. capacity .. " / Target " .. d.population.target)
+        if capacity < d.population.target then ui.text("Insufficient anchor capacity") end
+        for _, id in ipairs(overlaps) do ui.text("Activation overlaps " .. id) end
+        for id, row in pairs(self.view.records) do
+            if row.kind == "faction" and ui.button("Initial owner " .. id) then d.factionId = id end
+        end
+        if ui.button("Save territory") then self:saveDraft()
+        elseif ui.button("Cancel territory") then self.draft, self.issue = nil, nil end
+        return
+    end
+    for id, template in pairs(Territories.builtins) do
+        if ui.button("Duplicate " .. template.name) then
+            local serial = 1
+            while self.view.records[id .. "_" .. serial] do serial += 1 end
+            self:editTerritory(id .. "_" .. serial, template)
+        end
+    end
+    for id, row in pairs(self.view.records) do
+        if row.kind == "territory" and ui.button("Edit territory " .. id) then self:editTerritory(id) end
+    end
+end
+
 -- Early sandbox controls use the documented menu widgets only.
 function UI:factionMenu(ui)
-    ui.text("Factions (in memory)")
     if self.issue then ui.text(self.issue) end
     if self.pendingDraft then ui.text("Saving draft") return end
+    if self.draft and self.base.action == "territory-save" then return self:territoryMenu(ui) end
+    ui.text("Factions (in memory)")
     if self.draft then
         ui.text(self.draft.name)
         for _, model in ipairs(self.draft.models) do
@@ -67,8 +125,10 @@ function UI:factionMenu(ui)
     for id, row in pairs(self.view.records) do
         if row.kind == "faction" and ui.button("Edit " .. row.data.name .. " (" .. id .. ")") then
             self:editFaction(id)
+            return
         end
     end
+    self:territoryMenu(ui)
 end
 
 function UI:enqueue(command)

@@ -86,7 +86,7 @@ local function stage(base, command)
         local id = edit.id
         if id == nil then id = Sources.allocate(counters, rows, edit.kind) end
         if not Records.id(id) or seen[id] then return nil, "invalid-id" end
-        if retired[id] or Factions.builtins[id] then return nil, "reserved-id" end
+        if retired[id] or Factions.builtins[id] or Territories.builtins[id] then return nil, "reserved-id" end
         seen[id] = true
         local old = rows[id]
         local revision = if old then old.revision else 0
@@ -118,6 +118,14 @@ local function stage(base, command)
     -- Allow forward references within the transaction.
     for id in pairs(seen) do
         if not rows[id] then continue end
+        if rows[id].kind == "faction" and base.records[id] then
+            for _, row in pairs(rows) do
+                if row.kind == "territory" and table.find(row.refs, id)
+                    and not Territories.compatible(row.data, rows[id].data) then
+                    return nil, "territory-look-in-use"
+                end
+            end
+        end
         for _, ref in ipairs(rows[id].refs) do
             if not Records.id(ref) or not (rows[ref] or Factions.builtins[ref]) then return nil, "missing-reference" end
         end

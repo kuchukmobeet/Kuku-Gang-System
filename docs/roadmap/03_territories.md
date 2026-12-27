@@ -26,11 +26,11 @@
 
 ## Movement and social configuration
 
-- [ ] **03.11** Validate bounded roaming, ordered routes, pauses, endpoint styles and the return policy. Reject unreachable references and invalid durations.
-- [ ] **03.12** Model activity spots with participant slots, duration, cooldown, object requirements, approach and facing positions. Validate a two-person conversation.
-- [ ] **03.13** Define schedule selection across midnight, a default on unknown time and gradual target changes. Keep weather filters conditional on validated data.
-- [ ] **03.14** Separate existing objects from owned decorations. Invalidate missing objects and release reservations without deleting world furniture.
-- [ ] **03.15** Track polygon geometry, interior matching and optional props as extensions. For polygons test edges, self-intersections and height overlap before enabling.
+- [x] **03.11** Validate bounded roaming, ordered routes, pauses, endpoint styles and the return policy. Reject unreachable references and invalid durations.
+- [x] **03.12** Model activity spots with participant slots, duration, cooldown, object requirements, approach and facing positions. Validate a two-person conversation.
+- [x] **03.13** Define schedule selection across midnight, a default on unknown time and gradual target changes. Keep weather filters conditional on validated data.
+- [x] **03.14** Separate existing objects from owned decorations. Invalidate missing objects and release reservations without deleting world furniture.
+- [x] **03.15** Track polygon geometry, interior matching and optional props as extensions. For polygons test edges, self-intersections and height overlap before enabling.
 
 ## Milestone proof
 
@@ -44,3 +44,4 @@
 | --- | --- | --- | --- |
 | 03.01–03.04, 03.17 | 8c181b2, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 483 Luau assertions each. Editing the initial owner preserved world ownership. Tested two floors, all thresholds and invalid samples. One entry at 90 and one retirement after 10 continuous seconds beyond 120. | Run `node tests/run.mjs` · [Territory, geometry and activation tests](../../tests/phase03.luau) |
 | 03.05–03.10 | 0806be3, same offline command and SDK | Each session passed 563 Luau assertions. Grants rotated across overlapping sites. Pending, uncertain, preview and retiring bindings consumed capacity. Wrong-floor checks stopped at eight attempts. Disabling one Harbor anchor left exactly three of six requests unplaced. | [Overlap, placement, capacity, probes and shortfall tests](../../tests/phase03.luau) |
+| 03.11–03.15 | 9cdfb6e, same offline command and SDK | Each session passed 676 Luau assertions. Covered bounded movement and route failures, paired seats, midnight scheduling, gradual targets, weather gating and missing furniture. Polygon edges, crossings and height overlap passed offline. Runtime polygons, interiors and decorations remain disabled. | [Movement through extensions](../../tests/phase03.luau) |

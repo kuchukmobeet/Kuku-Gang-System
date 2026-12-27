@@ -24,11 +24,13 @@ function Territories:step(state, player, rosters, passes, probe, dispatch, envir
         if row.kind == "territory" then
             local watch = self.watches[id] or {}
             self.watches[id] = watch
+            if watch.revision ~= row.revision then watch.outsideSince = nil end
             transitions[id] = G.observe(watch, row.data, player, state.clock.worldTimeMs)
             local target, profile = Activities.target(watch, row.data, state.clock.worldTimeMs,
                 environment.minute, environment.weather, environment.weatherVerified)
             watch.profile = profile
-            table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}, target = target})
+            table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}, target = target,
+                live = environment.live == true})
         end
     end
     local tickets, reports = self.ledger:allocate(requests, passes, probe, dispatch)
@@ -63,6 +65,15 @@ local function population(p, boundary, faction)
         return "invalid-activation"
     end
     if not restriction(p.modelPool, faction) then return "invalid-model-pool" end
+end
+
+-- A later faction edit must not strand a local restriction on a missing look.
+function Territories.compatible(def, faction)
+    if not restriction(def.population.modelPool, faction) then return false end
+    for _, anchor in ipairs(def.spawnAnchors) do
+        if not restriction(anchor.allowedLooks, faction) then return false end
+    end
+    return true
 end
 
 local function anchors(draft, faction)
@@ -120,12 +131,50 @@ function Territories.command(view, draft)
     }
 end
 
+-- An unverified fictional template. It consumes no world slots until copied.
+Territories.builtins = table.freeze({
+    tideworks_quay = assert(Territories.compile({
+        id = "tideworks_quay", schemaVersion = 1, revision = 1, factionId = "tideworks",
+        name = "Tideworks Quay", display = {label = "Quay", color = "#1D777E", marker = false},
+        boundary = {type = "circle", center = {120,-440,14}, radius = 25, minZ = 10, maxZ = 20},
+        population = {min = 0, target = 2, max = 4, activationDistance = 90, deactivationDistance = 120,
+            deactivationDelaySeconds = 10, modelPool = "inherit_faction"},
+        spawnAnchors = {{id = "gate", position = {118,-438,14}, radius = 2, headingRadians = 0,
+            weight = 1, capacity = 2, groundPolicy = "probe"}},
+        roaming = {mode = "bounded_wander", radius = 12, pauseSeconds = {2,8}},
+        routes = {{id = "dock_walk", style = "reverse", points = {
+            {position = {118,-438,14}}, {position = {108,-444,14}, waitSeconds = 3},
+        }}},
+        activitySpots = {{id = "meeting", type = "conversation", position = {125,-440,14},
+            capacity = 2, weight = 1, durationSeconds = {15,45}}},
+    }, Factions.builtins.tideworks)),
+})
+
+function Territories.warnings(view, draft)
+    local usable, overlaps = 0, {}
+    for _, a in ipairs(draft.spawnAnchors) do
+        if a.enabled ~= false and a.weight > 0 then usable += a.capacity end
+    end
+    for id, row in pairs(view.records) do
+        if row.kind == "territory" and id ~= draft.id then
+            local b, other = draft.boundary, row.data.boundary
+            if G.heightOverlap(b, other) and G.distance(b.center, other.center)
+                <= draft.population.activationDistance + row.data.population.activationDistance then
+                table.insert(overlaps, id)
+            end
+        end
+    end
+    table.sort(overlaps)
+    return usable, overlaps
+end
+
 function Territories.plan(base, cmd, nextState)
     local original = base.records[cmd.id]
     if not Catalog.id(cmd.id) or type(cmd.draft) ~= "table" or cmd.id ~= cmd.draft.id then
         return nil, "wrong-draft"
     end
     if original and original.kind ~= "territory" then return nil, "occupied-id" end
+    if Territories.builtins[cmd.id] then return nil, "read-only" end
     if cmd.expectedRevision ~= (if original then original.revision else 0)
         or cmd.draft.revision ~= (if original then original.revision else 1) then return nil, "stale-draft" end
     local draft = table.clone(cmd.draft)
@@ -134,6 +183,9 @@ function Territories.plan(base, cmd, nextState)
     if not def then return nil, reason end
     local owners = table.clone(base.owners)
     local owner = owners[def.id] or def.factionId
+    if owner ~= def.factionId and not Territories.compatible(def, Factions.find(base, owner)) then
+        return nil, "incompatible-current-owner"
+    end
     owners[def.id] = owner
     nextState.owners = table.freeze(owners)
     local refs = {def.factionId}

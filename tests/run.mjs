@@ -12,7 +12,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'catalog', 'validation', 'sampling', 'harbor', 'copies', 'drafts', 'refresh', 'replacement',
   'wardrobe', 'attachments', 'atomicity', 'territory', 'geometry', 'activation',
   'overlap', 'placement', 'capacity', 'probes', 'shortfall',
-  'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard']
+  'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
