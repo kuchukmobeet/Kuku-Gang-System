@@ -15,7 +15,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft',
   'member-patch', 'profiles', 'recognition', 'composition',
   'population', 'resident-reload', 'claims', 'logical', 'transfer', 'history', 'pinned', 'migration',
-  'health', 'attribute-failure', 'behavior', 'member-menu', 'ambiguous', 'approved-variation', 'population-batch']
+  'health', 'attribute-failure', 'behavior', 'member-menu', 'ambiguous', 'approved-variation', 'population-batch',
+  'encoding', 'decoding', 'storage-limits', 'package-budget']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -60,9 +61,11 @@ function session(data, instrument) {
     cpSync(join(root, 'packages', 'kuku'), pkg, { recursive: true })
     const modules = readdirSync(lib).filter(name => name.endsWith('.luau'))
     if (instrument) {
+      // The VISE console limits each script to 16 log lines on load.
+      writeFileSync(join(lib, 'load_counts.luau'), 'local counts = {} \nreturn function(name) if name then counts[name] = (counts[name] or 0) + 1 end return counts end\n')
       for (const name of modules) {
         const file = join(lib, name)
-        writeFileSync(file, 'vise.log("LOAD ' + name + '")\n' + read(file))
+        writeFileSync(file, 'require("@/load_counts")("' + name + '")\n' + read(file))
       }
       cpSync(join(root, 'tests', 'fake.luau'), join(lib, 'fake.luau'))
       const bindings = {
@@ -74,10 +77,11 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      const scenarios = ['phase02', 'phase03', 'phase04'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
+      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
       appendFileSync(entry, '\nlocal HARBOR = ' + literal(data.originalFaction) + '\n')
       appendFileSync(entry, 'local COURTYARD = ' + literal(data.originalTerritory) + '\n')
       appendFileSync(entry, 'local PATCHES = ' + literal(data.patches) + '\n')
+      appendFileSync(entry, 'local MODULES = ' + literal(modules) + '\n')
       appendFileSync(entry, read(join(root, 'tests', 'suite.luau')).replace('-- Additional scenarios', () => scenarios))
     }
     const run = spawnSync(demo, ['--watch', scripts], {
@@ -93,7 +97,6 @@ function session(data, instrument) {
       check('host-errors', 0, hostErrors)
       return
     }
-    for (const name of modules) check('load-' + name, 1, count('LOAD ' + name))
     for (const name of cases) {
       scenario = name
       const error = lines.find(line => line.startsWith('FAIL ' + name + ' '))

@@ -46,6 +46,8 @@ local function reject(w, request, expected)
 end
 
 test("loader", function()
+    local counts = require("@/load_counts")()
+    for _, name in ipairs(MODULES) do equal("once-" .. name, 1, counts[name]) end
     equal("entry-tick", true, app.ticks > 0)
     equal("package", "kuku", vise.mod.id)
     equal("no-natives", false, vise.native and vise.native.available() or false)
