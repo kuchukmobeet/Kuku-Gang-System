@@ -8,7 +8,7 @@ There are 196 implementation and verification checks. Start at the first uncheck
 
 - [x] [01 · Project foundation and test harness](01_foundation.md) — 17 checks
 - [x] [02 · Factions, model catalogs and saved looks](02_factions.md) — 16 checks
-- [ ] [03 · Territory geometry, capacity and activity data](03_territories.md) — 18 checks
+- [x] [03 · Territory geometry, capacity and activity data](03_territories.md) — 18 checks
 - [ ] [04 · Member types, attributes and population reconciliation](04_members.md) — 16 checks
 - [ ] [05 · World slots, checkpoints and recovery](05_checkpoints.md) — 16 checks
 - [ ] [06 · Persistent conflicts and streaming transitions](06_conflicts.md) — 18 checks
@@ -25,6 +25,7 @@ There are 196 implementation and verification checks. Start at the first uncheck
 3. Tick a task after its evidence is recorded. Leave blocked checks open with the exact prerequisite and next experiment. For optional features record the disposition and rationale. Reopen failed checks after regressions.
 4. Tick a phase here when its required checks and milestone proof pass. Do not count a design document, a queued native call or a fake-host test as a live pass.
 5. On a scope or contract change update the underlying design, affected tasks, fixtures and tests together. Preserve existing check IDs.
+6. After each completed phase, commit the implementation and verification record, push to the public repository using GitHub CLI authentication and verify the remote `main` commit matches the tested local branch.
 
 ## Delivery sequence
 
