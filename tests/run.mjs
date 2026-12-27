@@ -1,0 +1,121 @@
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { extract, readParts, rejectionTests, revision } from './fixtures.mjs'
+
+const root = resolve(import.meta.dirname, '..')
+const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
+const demo = join(sdk, 'bin', 'vise-offline-demo.exe')
+const seed = 42
+const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clock', 'streams', 'replay', 'outcomes']
+const read = file => readFileSync(file, 'utf8')
+let fixture = 'unread'
+let scenario = 'fixtures'
+let failure
+let assertions = 0
+
+// Never relay host output, stack traces, arbitrary strings or environment values.
+function safe(value) {
+  if (typeof value === 'boolean' || typeof value === 'number') return value
+  if (typeof value === 'string' && /^(true|false|nil|-?\d+(\.\d+)?|[a-z][a-z0-9-]{0,31})$/.test(value)) return value
+  return typeof value
+}
+
+function check(label, expected, observed) {
+  assertions++
+  if (expected === observed) return
+  failure = { scenario, check: label, expected: safe(expected), observed: safe(observed) }
+  throw new Error('failed')
+}
+
+function session(data, instrument) {
+  const temp = mkdtempSync(join(tmpdir(), 'kuku-'))
+  try {
+    const scripts = join(temp, 'scripts')
+    const pkg = join(temp, 'packages', 'kuku')
+    const lib = join(pkg, 'scripts', 'lib')
+    const entry = join(pkg, 'scripts', 'main.luau')
+    mkdirSync(scripts)
+    cpSync(join(root, 'packages', 'kuku'), pkg, { recursive: true })
+    const modules = readdirSync(lib).filter(name => name.endsWith('.luau'))
+    if (instrument) {
+      for (const name of modules) {
+        const file = join(lib, name)
+        writeFileSync(file, 'vise.log("LOAD ' + name + '")\n' + read(file))
+      }
+      cpSync(join(root, 'tests', 'fake.luau'), join(lib, 'fake.luau'))
+      const bindings = {
+        SEED: seed, FACTION: data.faction.id, AREA: data.territory.id,
+        FACTION_REV: data.faction.revision, AREA_REV: data.territory.revision,
+        POPULATION: data.territory.population.target,
+      }
+      for (const [key, value] of Object.entries(bindings)) {
+        check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
+        appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
+      }
+      appendFileSync(entry, '\n' + read(join(root, 'tests', 'suite.luau')))
+    }
+    const run = spawnSync(demo, ['--watch', scripts], {
+      cwd: temp, input: '\n'.repeat(cases.length) + 'quit\n', encoding: 'utf8', timeout: 15000, windowsHide: true,
+    })
+    check('host-exit', 0, run.status)
+    const output = run.stdout + '\n' + run.stderr
+    const lines = [...output.matchAll(/\[Luau\] ([^\r\n]+)/g)].map(m => m[1])
+    const count = marker => lines.filter(line => line === marker).length
+    check('entry-ready', 1, count('kuku ready'))
+    const hostErrors = (output.match(/^\[(error|warning)\]/gim) || []).length
+    if (!instrument) {
+      check('host-errors', 0, hostErrors)
+      return
+    }
+    for (const name of modules) check('load-' + name, 1, count('LOAD ' + name))
+    for (const name of cases) {
+      scenario = name
+      const error = lines.find(line => line.startsWith('FAIL ' + name + ' '))
+      if (error) {
+        const [, , key, expected, observed] = error.split(' ')
+        check(key, expected, observed)
+      }
+      check('completed', 1, count('PASS ' + name))
+    }
+    const done = lines.filter(line => /^DONE \d+$/.test(line))
+    check('complete-suite', 1, done.length)
+    check('host-errors', 0, hostErrors)
+    const traces = {}
+    for (const key of ['snapshot', 'facts', 'streams']) {
+      const prefix = 'TRACE ' + key + ' '
+      const sizes = lines.filter(line => line.startsWith('SIZE ' + key + ' '))
+      check('trace-' + key, 1, sizes.length)
+      traces[key] = lines.filter(line => line.startsWith(prefix)).map(line => line.slice(prefix.length)).join('')
+      check('complete-' + key, Number(sizes[0].split(' ')[2]), Buffer.byteLength(traces[key]))
+    }
+    console.log('PASS ' + done[0].slice(5) + ' Luau assertions, ' + modules.length + ' module initializations, ' + cases.join(', '))
+    return traces
+  } finally {
+    rmSync(temp, { recursive: true, force: true })
+  }
+}
+
+try {
+  const parts = readParts(root)
+  fixture = revision(parts)
+  const data = extract(parts, check)
+  rejectionTests(parts, check)
+  console.log('PASS six fixtures, ' + data.byId.size + ' roots, two patches and five rejection cases. Revision ' + fixture + ', seed ' + seed)
+  scenario = 'sdk'
+  check('demo-present-set-VISE_SDK', true, existsSync(demo))
+  scenario = 'smoke'
+  session(data, false)
+  console.log('PASS unmodified VISE package')
+  scenario = 'first-load'
+  const first = session(data, true)
+  scenario = 'second-load'
+  const second = session(data, true)
+  scenario = 'compare'
+  for (const key of Object.keys(first)) check(key, true, first[key] === second[key])
+  console.log('PASS identical snapshots, facts and streams across two fresh VMs. ' + assertions + ' runner assertions.')
+} catch {
+  console.error(JSON.stringify({ fixture, seed, scenario, expected: 'completed', observed: 'error', ...failure }))
+  process.exitCode = 1
+}

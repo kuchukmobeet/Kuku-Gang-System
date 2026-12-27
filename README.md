@@ -1,6 +1,16 @@
 # Kuku Gang System
 
-A proposed GTA VI faction system mod using VISE. This repository currently contains the design roadmap, research notes and experimental Luau probes.
+A GTA VI faction system mod in development using VISE. The [implementation tracker](docs/roadmap/00_tracker.md) covers the autonomous system, editors and testing.
+
+## Offline tests
+
+Use Node.js 24 and VISE Offline Luau 0.1.0 on Windows x64. Place the extracted SDK beside the repository at `../vise sdk/VISE-Offline-Luau-0.1.0-windows-x64` or set `VISE_SDK` to the folder containing `bin/vise-offline-demo.exe`. From the repository root run
+
+```powershell
+node tests/run.mjs
+```
+
+The runner checks the six design fixtures, loads [the package](packages/kuku) in a temporary directory and compares two fresh VISE sessions. It returns a nonzero exit code on failure. No game installation, npm install or live native calls are required. See [Phase 01 evidence](docs/phase01.md) for the run record and scope.
 
 ## Roadmap
 

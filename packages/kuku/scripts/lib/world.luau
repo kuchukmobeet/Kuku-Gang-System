@@ -1,0 +1,110 @@
+local Records = require("@/records")
+local Sources = require("@/sources")
+local World = {}
+World.__index = World
+
+function World.new(id, seed, report)
+    assert(Records.id(id))
+    return setmetatable({
+        state = table.freeze({
+            worldId = id, sessionId = table.freeze({}), worldRevision = 0,
+            records = table.freeze({}), counters = table.freeze({}),
+            streams = Sources.streams(seed),
+            clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
+        }),
+        report = report, subscribers = {}, publishing = false,
+    }, World)
+end
+
+function World:advance(seconds, playing)
+    if self.publishing then return end
+    local clock = Sources.advance(self.state.clock, seconds, playing)
+    if clock ~= self.state.clock then
+        local nextState = table.clone(self.state)
+        nextState.clock = clock
+        self.state = table.freeze(nextState)
+    end
+end
+
+function World:subscribe(fn)
+    table.insert(self.subscribers, fn)
+end
+
+-- Work only on captured plain data. No host calls or callbacks during staging.
+local function stage(base, command)
+    if command.worldId ~= base.worldId or not rawequal(command.sessionId, base.sessionId) then
+        return nil, "wrong-session"
+    end
+    if command.expectedWorldRevision ~= base.worldRevision then return nil, "stale-world" end
+    if not Records.list(command.changes) or #command.changes == 0 then return nil, "empty-update" end
+    local nextState = table.clone(base)
+    nextState.worldRevision += 1
+    if not Records.integer(nextState.worldRevision) then return nil, "revision-limit" end
+    local rows = table.clone(base.records)
+    local counters = table.clone(base.counters)
+    local streams = table.clone(base.streams)
+    local facts, seen = {}, {}
+    for index, edit in ipairs(command.changes) do
+        if type(edit) ~= "table" or not Records.id(edit.kind) or #edit.kind > 60
+            or type(edit.data) ~= "table" or (edit.refs ~= nil and not Records.list(edit.refs))
+            or (edit.rebind ~= nil and type(edit.rebind) ~= "boolean") then
+            return nil, "invalid-edit"
+        end
+        local id = edit.id
+        if id == nil then id = Sources.allocate(counters, rows, edit.kind) end
+        if not Records.id(id) or seen[id] then return nil, "invalid-id" end
+        seen[id] = true
+        local old = rows[id]
+        local revision = if old then old.revision else 0
+        if edit.expectedRevision ~= revision then return nil, "stale-record" end
+        if old and old.kind ~= edit.kind then return nil, "kind-mismatch" end
+        if not Records.integer(revision + 1) then return nil, "revision-limit" end
+        local generation = if old then old.bindingGeneration else 0
+        local roll
+        if edit.draw ~= nil then
+            if not streams[edit.draw] then return nil, "unknown-stream" end
+            streams[edit.draw], roll = Sources.draw(streams[edit.draw])
+        end
+        rows[id] = table.freeze({
+            id = id, kind = edit.kind, revision = revision + 1,
+            bindingGeneration = generation + (if edit.rebind then 1 else 0),
+            data = edit.data, refs = edit.refs or table.freeze({}),
+        })
+        facts[index] = table.freeze({
+            worldId = base.worldId, worldRevision = nextState.worldRevision,
+            index = index, id = id, revision = revision + 1, draw = edit.draw, roll = roll,
+        })
+    end
+    -- Allow forward references within the transaction.
+    for id in pairs(seen) do
+        for _, ref in ipairs(rows[id].refs) do
+            if not Records.id(ref) or not rows[ref] then return nil, "missing-reference" end
+        end
+    end
+    nextState.records = table.freeze(rows)
+    nextState.counters = table.freeze(counters)
+    nextState.streams = table.freeze(streams)
+    return table.freeze(nextState), table.freeze(facts)
+end
+
+function World:apply(command)
+    if self.publishing then return false, "publishing" end
+    local captured, reason = Records.capture(command)
+    if not captured then return false, reason end
+    local state, facts = stage(self.state, captured)
+    if not state then return false, facts end
+    self.state = state
+    self.publishing = true
+    local count = #self.subscribers
+    for _, fact in ipairs(facts) do
+        for index = 1, count do
+            if not pcall(self.subscribers[index], fact, state) then
+                pcall(self.report, "subscriber-failed")
+            end
+        end
+    end
+    self.publishing = false
+    return true, facts
+end
+
+return World
