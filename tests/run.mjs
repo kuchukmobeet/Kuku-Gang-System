@@ -12,7 +12,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'catalog', 'validation', 'sampling', 'harbor', 'copies', 'drafts', 'refresh', 'replacement',
   'wardrobe', 'attachments', 'atomicity', 'territory', 'geometry', 'activation',
   'overlap', 'placement', 'capacity', 'probes', 'shortfall',
-  'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft']
+  'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft',
+  'member-patch', 'profiles', 'recognition', 'composition']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -71,9 +72,10 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      const scenarios = ['phase02', 'phase03'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
+      const scenarios = ['phase02', 'phase03', 'phase04'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
       appendFileSync(entry, '\nlocal HARBOR = ' + literal(data.originalFaction) + '\n')
       appendFileSync(entry, 'local COURTYARD = ' + literal(data.originalTerritory) + '\n')
+      appendFileSync(entry, 'local PATCHES = ' + literal(data.patches) + '\n')
       appendFileSync(entry, read(join(root, 'tests', 'suite.luau')).replace('-- Additional scenarios', () => scenarios))
     }
     const run = spawnSync(demo, ['--watch', scripts], {

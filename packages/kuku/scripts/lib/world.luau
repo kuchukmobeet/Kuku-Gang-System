@@ -2,10 +2,11 @@ local Records = require("@/records")
 local Sources = require("@/sources")
 local Factions = require("@/factions")
 local Territories = require("@/territories")
+local Profiles = require("@/profiles")
 local World = {}
 World.__index = World
 
-function World.new(id, seed, report)
+function World.new(id, seed, report, support)
     assert(Records.id(id))
     return setmetatable({
         state = table.freeze({
@@ -14,7 +15,7 @@ function World.new(id, seed, report)
             streams = Sources.streams(seed), owners = table.freeze({}),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
-        report = report, subscribers = {}, publishing = false,
+        support = support or {}, report = report, subscribers = {}, publishing = false,
     }, World)
 end
 
@@ -25,8 +26,8 @@ function World:save()
     return table.freeze(snapshot)
 end
 
-function World.reopen(snapshot, report)
-    local world = World.new(snapshot.worldId, 1, report)
+function World.reopen(snapshot, report, support)
+    local world = World.new(snapshot.worldId, 1, report, support)
     local restored = table.clone(snapshot)
     restored.sessionId = world.state.sessionId
     world.state = table.freeze(restored)
@@ -48,7 +49,7 @@ function World:subscribe(fn)
 end
 
 -- Work only on captured plain data. No host calls or callbacks during staging.
-local function stage(base, command)
+local function stage(base, command, support)
     if command.worldId ~= base.worldId or not rawequal(command.sessionId, base.sessionId) then
         return nil, "wrong-session"
     end
@@ -64,7 +65,9 @@ local function stage(base, command)
     if command.action ~= nil then
         if changes ~= nil then return nil, "mixed-command" end
         local reason
-        if command.action == "territory-save" then
+        if command.action == "member-patch" or command.action == "profile-save" then
+            changes, reason = Profiles.plan(base, command, nextState, support)
+        elseif command.action == "territory-save" then
             changes, reason = Territories.plan(base, command, nextState)
         else
             changes, reason = Factions.plan(base, command, counters, streams)
@@ -80,7 +83,8 @@ local function stage(base, command)
             return nil, "invalid-edit"
         end
         if command.action == nil and (edit.kind == "faction" or edit.kind == "appearance"
-            or edit.kind == "territory" or edit.remove ~= nil) then
+            or edit.kind == "territory" or edit.kind == "visual" or edit.kind == "ai"
+            or edit.kind == "resident" or edit.remove ~= nil) then
             return nil, "protected-kind"
         end
         local id = edit.id
@@ -131,6 +135,10 @@ local function stage(base, command)
         end
     end
     nextState.records = table.freeze(rows)
+    if command.action ~= nil then
+        local issue = Profiles.validate(nextState)
+        if issue then return nil, issue end
+    end
     nextState.retired = table.freeze(retired)
     nextState.counters = table.freeze(counters)
     nextState.streams = table.freeze(streams)
@@ -141,7 +149,7 @@ function World:apply(command)
     if self.publishing then return false, "publishing" end
     local captured, reason = Records.capture(command)
     if not captured then return false, reason end
-    local state, facts = stage(self.state, captured)
+    local state, facts = stage(self.state, captured, self.support)
     if not state then return false, facts end
     self.state = state
     self.publishing = true

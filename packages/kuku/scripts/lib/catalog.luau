@@ -74,7 +74,7 @@ function Catalog.compile(input)
     if not Records.list(input.models) or #input.models == 0 then return nil, "empty-models" end
     local result = {
         schemaVersion = 1, id = input.id, revision = input.revision, name = input.name,
-        description = input.description or "", color = input.color, models = {},
+        description = input.description or "", color = input.color, models = {}, memberTypes = input.memberTypes,
     }
     local seen, total = {}, 0
     for _, original in ipairs(input.models) do
@@ -103,6 +103,12 @@ function Catalog.compile(input)
             if look.model == nil then look.model = model.model end
             if look.variation == nil then look.variation = "base" end
             if not Catalog.id(look.variation) then return nil, "invalid-variation" end
+            if look.features ~= nil then
+                if not Records.list(look.features) then return nil, "invalid-features" end
+                for _, feature in ipairs(look.features) do
+                    if not Catalog.id(feature) then return nil, "invalid-features" end
+                end
+            end
             local reason = Catalog.checkLook(model.model, look, model.allowedSlots)
             if reason then return nil, reason end
             if not weight(look.weight) then return nil, "invalid-weight" end
