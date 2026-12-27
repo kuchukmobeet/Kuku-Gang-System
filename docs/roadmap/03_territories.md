@@ -14,15 +14,15 @@
 - [x] **03.02** Validate finite coordinates, positive radii, ordered height limits and heading units. Test two overlapping floors with identical XY positions.
 - [x] **03.03** Implement the Part 2 entry, exit and delay rules. Trace positions immediately below, at and beyond each boundary.
 - [x] **03.04** Cancel a pending exit on reentry. Feed invalid player coordinates and verify no fabricated exit or new activation.
-- [ ] **03.05** Implement the documented priority for overlapping activations. Allocate shared capacity deterministically and report any shortfall.
+- [x] **03.05** Implement the documented priority for overlapping activations. Allocate shared capacity deterministically and report any shortfall.
 
 ## Placement and population
 
-- [ ] **03.06** Validate minimum, target and maximum counts. Include pending and uncertain arrivals in physical capacity checks.
-- [ ] **03.07** Resolve enabled anchors by ID, weight, heading, radius, floor, spacing, access policy and capacity. Limit attempts per placement.
-- [ ] **03.08** Create an occupancy ledger. Reserve before dispatch and release once on proven failure or confirmed departure.
-- [ ] **03.09** Mark authored, exact, approximate and fallback heights distinctly. Require separate ground, floor and traversal checks for live placement.
-- [ ] **03.10** Exercise a location requesting six members with only three usable slots. Report three unplaced members without creating substitutes.
+- [x] **03.06** Validate minimum, target and maximum counts. Include pending and uncertain arrivals in physical capacity checks.
+- [x] **03.07** Resolve enabled anchors by ID, weight, heading, radius, floor, spacing, access policy and capacity. Limit attempts per placement.
+- [x] **03.08** Create an occupancy ledger. Reserve before dispatch and release once on proven failure or confirmed departure.
+- [x] **03.09** Mark authored, exact, approximate and fallback heights distinctly. Require separate ground, floor and traversal checks for live placement.
+- [x] **03.10** Exercise a location requesting six members with only three usable slots. Report three unplaced members without creating substitutes.
 
 ## Movement and social configuration
 
@@ -43,3 +43,4 @@
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
 | 03.01–03.04, 03.17 | 8c181b2, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 483 Luau assertions each. Editing the initial owner preserved world ownership. Tested two floors, all thresholds and invalid samples. One entry at 90 and one retirement after 10 continuous seconds beyond 120. | Run `node tests/run.mjs` · [Territory, geometry and activation tests](../../tests/phase03.luau) |
+| 03.05–03.10 | 0806be3, same offline command and SDK | Each session passed 563 Luau assertions. Grants rotated across overlapping sites. Pending, uncertain, preview and retiring bindings consumed capacity. Wrong-floor checks stopped at eight attempts. Disabling one Harbor anchor left exactly three of six requests unplaced. | [Overlap, placement, capacity, probes and shortfall tests](../../tests/phase03.luau) |

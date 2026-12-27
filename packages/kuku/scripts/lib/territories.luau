@@ -3,6 +3,7 @@ local Catalog = require("@/catalog")
 local Factions = require("@/factions")
 local G = require("@/geometry")
 local Placement = require("@/placement")
+local Activities = require("@/activities")
 local Territories = {}
 Territories.__index = Territories
 
@@ -11,7 +12,8 @@ function Territories.new(limit)
 end
 
 -- Caller supplies observations and the eligible roster for this tick. No spawning here.
-function Territories:step(state, player, rosters, passes, probe, dispatch)
+function Territories:step(state, player, rosters, passes, probe, dispatch, environment)
+    environment = environment or {}
     if self.session ~= state.sessionId then
         assert(self.ledger.count == 0, "unreconciled-bindings")
         self.session, self.watches = state.sessionId, {}
@@ -23,7 +25,10 @@ function Territories:step(state, player, rosters, passes, probe, dispatch)
             local watch = self.watches[id] or {}
             self.watches[id] = watch
             transitions[id] = G.observe(watch, row.data, player, state.clock.worldTimeMs)
-            table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}})
+            local target, profile = Activities.target(watch, row.data, state.clock.worldTimeMs,
+                environment.minute, environment.weather, environment.weatherVerified)
+            watch.profile = profile
+            table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}, target = target})
         end
     end
     local tickets, reports = self.ledger:allocate(requests, passes, probe, dispatch)
@@ -101,7 +106,9 @@ function Territories.compile(draft, faction)
     if b.floor ~= nil and not Catalog.id(b.floor) then return nil, "invalid-floor" end
     issue = population(draft.population, b, faction) or anchors(draft, faction)
     if issue then return nil, issue end
-    return Records.capture(draft)
+    local prepared, reason = Activities.prepare(draft)
+    if not prepared then return nil, reason end
+    return Records.capture(prepared)
 end
 
 function Territories.command(view, draft)

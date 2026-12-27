@@ -241,3 +241,177 @@ test("shortfall", function()
     equal("no-stacking", 1, #blocked)
     equal("spacing-reason", true, report[AREA].reasons.spacing)
 end)
+
+local Activities = require("@/activities")
+
+local function route(d)
+    d.routes = {{id = "lap", style = "reverse", points = {
+        {position = {118,-438,14}, waitSeconds = 1, headingRadians = 0},
+        {position = {108,-444,14}, waitSeconds = 2, headingRadians = 1.57},
+    }}}
+    d.roaming = {mode = "route", routeId = "lap", pauseSeconds = {1,5},
+        returnPolicy = "return_anchor", anchorId = "courtyard_entry"}
+end
+
+local function aligned(d)
+    local spot = d.activitySpots[1]
+    spot.cooldownSeconds = 30
+    spot.slots = {
+        {id = "west", position = {124,-440,14}, approach = {123,-440,14}, headingRadians = 0},
+        {id = "east", position = {126,-440,14}, approach = {127,-440,14}, headingRadians = math.pi},
+    }
+end
+
+test("movement", function()
+    for _, style in ipairs({"reverse", "loop", "stop"}) do
+        local d = site(route)
+        d.routes[1].style = style
+        local def = assert(Territories.compile(d, HARBOR))
+        equal("style", style, def.routes[1].style)
+        equal("order", 108, def.routes[1].points[2].position[1])
+    end
+    invalidSite("invalid-pause", function(d) d.roaming.pauseSeconds = {3,2} end)
+    invalidSite("invalid-roaming-bounds", function(d) d.roaming.radius = 26 end)
+    invalidSite("invalid-roaming-bounds", function(d) d.roaming.center = {140,-440,14} end)
+    invalidSite("invalid-waypoint", function(d) route(d) d.routes[1].points[2].waitSeconds = -1 end)
+    invalidSite("invalid-waypoint", function(d) route(d) d.routes[1].points[1].position[3] = 24 end)
+    invalidSite("unreachable-waypoint", function(d) route(d) d.routes[1].points[1].reachable = false end)
+    invalidSite("invalid-endpoint", function(d) route(d) d.routes[1].style = "teleport" end)
+    invalidSite("missing-route", function(d) route(d) d.roaming.routeId = "absent" end)
+    invalidSite("missing-return-anchor", function(d) route(d) d.spawnAnchors[1].enabled = false end)
+    invalidSite("invalid-return", function(d) d.roaming.returnPolicy = "any" end)
+end)
+
+test("social", function()
+    local def = assert(Territories.compile(site(aligned), HARBOR))
+    local spot = def.activitySpots[1]
+    equal("approach", 123, spot.slots[1].approach[1])
+    equal("facing", math.pi, spot.slots[2].headingRadians)
+    equal("cooldown", 30, spot.cooldownSeconds)
+    local activity = Activities.new(def)
+    equal("partner", nil, activity:reserve(spot.id, 1))
+    local pair = assert(activity:reserve(spot.id, 2))
+    equal("both", 2, #pair.keys)
+    equal("no-double-booking", nil, activity:reserve(spot.id, 2))
+    equal("release", true, activity:release(pair))
+    equal("released-once", false, activity:release(pair))
+    invalidSite("invalid-partners", function(d) d.activitySpots[1].capacity = 1 end)
+    invalidSite("invalid-duration", function(d) d.activitySpots[1].durationSeconds = {10,0} end)
+    invalidSite("invalid-duration", function(d) d.activitySpots[1].cooldownSeconds = -1 end)
+    invalidSite("invalid-slot-count", function(d) aligned(d) d.activitySpots[1].slots[2] = nil end)
+    invalidSite("invalid-slot-transform", function(d) aligned(d) d.activitySpots[1].slots[1].approach[1] = 200 end)
+    invalidSite("missing-object", function(d) d.activitySpots[1].objectId = "absent" end)
+end)
+
+local function windows(d)
+    d.windows = {
+        {profile = "night", startMinute = 1320, endMinute = 120, target = 3},
+        {profile = "rain", startMinute = 120, endMinute = 240, target = 8, weather = "rain"},
+    }
+end
+
+test("schedules", function()
+    local def = assert(Territories.compile(site(windows), HARBOR))
+    for _, t in ipairs({1320,1439,0,119}) do equal("night", "night", Activities.profile(def, t)) end
+    equal("before", "all_day", Activities.profile(def, 1319))
+    equal("after", "all_day", Activities.profile(def, 120))
+    equal("unknown", "all_day", Activities.profile(def, nil))
+    equal("invalid", "all_day", Activities.profile(def, 1440))
+    equal("no-weather", "all_day", Activities.profile(def, 120, "rain", false))
+    equal("verified", "rain", Activities.profile(def, 120, "rain", true))
+    equal("exclusive", "all_day", Activities.profile(def, 240, "rain", true))
+    local watch = {ready = true}
+    equal("normal", 6, Activities.target(watch, def, 0, 1300))
+    equal("transition", 6, Activities.target(watch, def, 10000, 1320))
+    equal("gradual", 5, Activities.target(watch, def, 11000, 1320))
+    equal("minimum", 3, Activities.target(watch, def, 15000, 5))
+    equal("unknown-time", 3, Activities.target(watch, def, 16000, nil))
+    equal("recover", 4, Activities.target(watch, def, 17000, nil))
+    invalidSite("overlapping-windows", function(d) windows(d) d.windows[2].startMinute = 119 end)
+    invalidSite("invalid-window", function(d) windows(d) d.windows[1].startMinute = 120 end)
+    invalidSite("invalid-window-target", function(d) windows(d) d.windows[2].target = 10 end)
+end)
+
+test("objects", function()
+    local d = site(aligned)
+    d.objects = {
+        {id = "bench", kind = "existing", expectedType = "seat", position = {125,-440,14}},
+        {id = "crate", kind = "decoration", model = "box", position = {120,-440,14},
+            headingRadians = 0, visibilityDistance = 25},
+    }
+    local id = d.activitySpots[1].id
+    d.activitySpots[1].objectId = "bench"
+    local activity = Activities.new(assert(Territories.compile(d, HARBOR)))
+    equal("missing", nil, activity:reserve(id, 2))
+    equal("mismatch", false, activity:observe("bench", "table"))
+    equal("verified", true, activity:observe("bench", "seat"))
+    local pair = assert(activity:reserve(id, 2))
+    equal("disappeared", false, activity:observe("bench", nil))
+    equal("released", nil, next(activity.occupied))
+    equal("no-reclaim", false, activity:release(pair))
+    equal("retained", "existing", activity.objects.bench.kind)
+    equal("invalidated", nil, activity:reserve(id, 2))
+    d.activitySpots[1].objectId = "crate"
+    local props = Activities.new(assert(Territories.compile(d, HARBOR)))
+    equal("no-adoption", false, props:observe("crate", "box"))
+    local _, reason = props:reserve(id, 2)
+    equal("extension", "props-disabled", reason)
+end)
+
+test("extensions", function()
+    local polygon = {type = "polygon", minZ = 10, maxZ = 20, vertices = {{0,0},{4,0},{4,4},{0,4}}}
+    equal("valid", nil, G.validate(polygon))
+    equal("edge", true, G.inside(polygon, {4,2,10}))
+    equal("vertex", true, G.inside(polygon, {4,4,20}))
+    equal("inside", true, G.inside(polygon, {2,2,14}))
+    equal("outside", false, G.inside(polygon, {4.01,2,14}))
+    equal("floor", false, G.inside(polygon, {2,2,21}))
+    equal("overlap", true, G.heightOverlap(polygon, {minZ = 20, maxZ = 25}))
+    equal("disjoint", false, G.heightOverlap(polygon, {minZ = 21, maxZ = 25}))
+    invalidSite("polygon-disabled", function(d) d.boundary = polygon end)
+    invalidSite("interior-disabled", function(d) d.boundary.interior = "hall" end)
+    local b = mutable(COURTYARD.boundary)
+    b.interior = "hall"
+    equal("unknown", nil, G.inside(b, b.center))
+    equal("wrong-room", false, G.inside(b, b.center, "yard"))
+    polygon.vertices = {{0,0},{4,4},{0,4},{4,0}}
+    equal("crossing", "self-intersection", G.validate(polygon))
+    polygon.vertices = {{0,0},{0,0},{4,4}}
+    equal("zero-edge", "empty-edge", G.validate(polygon))
+    polygon.vertices = {{0,0},{1,1},{4,4}}
+    equal("zero-area", true, G.validate(polygon) ~= nil)
+end)
+
+test("courtyard", function()
+    local w = setup()
+    assert(save(w, HARBOR))
+    assert(w:apply(Territories.command(w.state, COURTYARD)))
+    local def = w.state.records[AREA].data
+    equal("original", 1, def.revision)
+    equal("target", 6, def.population.target)
+    equal("maximum", 9, def.population.max)
+    equal("anchors", 2, #def.spawnAnchors)
+    equal("seats", 2, #def.activitySpots[1].slots)
+    equal("unaligned", true, def.activitySpots[1].slots[1].unaligned)
+    local runtime = Territories.new(9)
+    local tickets, reports = runtime:step(w.state, def.boundary.center, {[AREA] = roster("m",6)}, 6)
+    equal("placed", 6, #tickets)
+    equal("missing", 0, reports[AREA].unplaced)
+    for _, a in ipairs(def.spawnAnchors) do
+        equal("nominal", 3, a.capacity)
+        equal("actual", 3, runtime.ledger:used(AREA, a.id))
+    end
+    local richer = site(route)
+    aligned(richer)
+    windows(richer)
+    assert(w:apply(Territories.command(w.state, richer)))
+    local reopened = World.reopen(w:save())
+    local row = reopened.state.records[AREA]
+    equal("retained", true, normalize(w.state.records[AREA]) == normalize(row))
+    equal("owner", FACTION, reopened.state.owners[AREA])
+    equal("anchor", "courtyard_west", row.data.spawnAnchors[2].id)
+    equal("route", "lap", row.data.routes[1].id)
+    equal("slot", "west", row.data.activitySpots[1].slots[1].id)
+    trace("courtyard", {owners = reopened.state.owners, refs = row.refs, routes = row.data.routes,
+        anchors = {row.data.spawnAnchors[1].id, row.data.spawnAnchors[2].id}, spots = row.data.activitySpots})
+end)
