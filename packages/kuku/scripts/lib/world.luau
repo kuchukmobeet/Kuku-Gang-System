@@ -18,7 +18,7 @@ function World.new(id, seed, report, support)
             mappings = table.freeze({}), pending = table.freeze({}),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
-        support = support or {}, report = report, subscribers = {}, publishing = false,
+        support = support or {}, report = report, subscribers = {}, publishing = false, blocked = {},
     }, World)
 end
 
@@ -174,12 +174,20 @@ local function stage(base, command, support, evidence)
 end
 
 function World:reconcileNext()
-    local area
+    -- A broken reference in one site must not starve the remaining sites.
+    -- Retry a blocked site after a data change, never on clock steps alone.
+    local first, following
     for id in pairs(self.state.pending) do
-        if not area or id < area then area = id end
+        if self.blocked[id] == self.state.worldRevision then continue end
+        if not first or id < first then first = id end
+        if self.cursor and id > self.cursor and (not following or id < following) then following = id end
     end
+    local area = following or first
     if not area then return true end
-    return self:apply(Members.command(self.state, "reconcile", area))
+    self.cursor = area
+    local ok, result = self:apply(Members.command(self.state, "reconcile", area))
+    self.blocked[area] = if ok then nil else self.state.worldRevision
+    return ok, result
 end
 
 -- Only eligible residents can request a new placement. Held bindings remain

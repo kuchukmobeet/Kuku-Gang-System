@@ -70,7 +70,9 @@ local function population(state, site)
     local def = Factions.find(state, state.owners[site.id])
     if not def then return nil, "missing-owner" end
     local mapping = state.mappings[site.id]
-    if mapping and mapping.pending then return nil, "mapping-required" end
+    if (mapping and mapping.pending) or (not mapping and def.id ~= site.factionId) then
+        return nil, "mapping-required"
+    end
     local composition = if mapping then mapping.composition else site.population.composition
     if composition == nil then return {[""] = {count = site.population.target}}, nil, def end
     local result, reason = Profiles.composition(state, def, site, composition, site.population.target)
@@ -86,9 +88,10 @@ local function matches(info, data)
 end
 
 -- Preserve an untyped selection only if exactly one definition describes it.
-local function migrate(data, groups)
+local function migrate(data, groups, explicit)
     local selected, choice
-    for _, group in pairs(groups) do
+    for key, group in pairs(groups) do
+        if explicit and key ~= explicit then continue end
         local candidate = matches(group, data)
         if candidate then
             if selected then return nil, "ambiguous-type" end
@@ -100,7 +103,7 @@ local function migrate(data, groups)
     return selected
 end
 
-local function reconcile(base, site, counters, streams)
+local function reconcile(base, site, counters, streams, assignments)
     local groups, reason, def = population(base, site)
     if not groups then return nil, reason end
     local edits, keys, changes = {}, {}, {}
@@ -134,7 +137,7 @@ local function reconcile(base, site, counters, streams)
         local group = groups[data.memberTypeId or ""]
         if not group and data.memberTypeId == nil then
             local failure
-            group, failure = migrate(modify(row), groups)
+            group, failure = migrate(modify(row), groups, assignments and assignments[row.id])
             if not group then return nil, failure end
         end
         if not group then
@@ -216,7 +219,8 @@ function Members.plan(base, cmd, nextState, counters, streams)
     local area = base.records[cmd.area]
     if not area or area.kind ~= "territory" then return nil, "missing-territory" end
     if cmd.action == "reconcile" then
-        local changes, reason, more = reconcile(base, area.data, counters, streams)
+        if cmd.assignments ~= nil and type(cmd.assignments) ~= "table" then return nil, "invalid-assignments" end
+        local changes, reason, more = reconcile(base, area.data, counters, streams, cmd.assignments)
         if changes then
             local pending = table.clone(base.pending)
             pending[cmd.area] = if more then true else nil
@@ -259,7 +263,7 @@ function Members.report(state, area, ledger)
     local result = {roster = {}, members = {}, blocked = {}, active = 0, pending = 0, unplaced = 0, reserved = 0}
     local site = state.records[area].data
     result.requested = site.population.target
-    local _, issue = population(state, site)
+    local groups, issue = population(state, site)
     result.issue = issue
     for _, row in ipairs(residents(state, area)) do
         local data = row.data
@@ -271,8 +275,10 @@ function Members.report(state, area, ledger)
             local def = Factions.find(state, data.factionId)
             local _, problem = Profiles.resolve(state, def, data.memberTypeId)
             reason = problem
-            if reason then result.blocked[row.id] = reason end
+        elseif data.status == "eligible" and groups and not groups[""] then
+            reason = "migration-required"
         end
+        if reason then result.blocked[row.id] = reason end
         local eligible = data.status == "eligible" and data.factionId == state.owners[area] and not issue and not reason
         if data.claim then result.reserved += 1 end
         if eligible then

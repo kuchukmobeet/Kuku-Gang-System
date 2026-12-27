@@ -456,3 +456,97 @@ test("behavior", function()
     equal("no-reissue", countBefore, #host.writes)
     equal("inactive", nil, next(overlay.overrides))
 end)
+
+test("member-menu", function()
+    local w = original()
+    local fake = Fake.new()
+    local host = Host.new(fake.api)
+    local controller = UI.new(w, host)
+    host:attach(controller)
+    local lines = {}
+    fake.api.ui.text = function(line) lines[line] = true end
+    fake.api.ui.button = function(text) return text == "Create regulars " .. AREA end
+    fake.menu()
+    equal("queued", 1, #controller.queue)
+    equal("deferred", nil, w.state.counters.member)
+    fake.tick(0)
+    equal("six", 6, w.state.counters.member)
+    equal("default", "vanilla_default", w.state.records.member_1.data.ai.behaviorProfileId)
+    fake.api.ui.button = function() return false end
+    fake.menu()
+    equal("visible", true, lines["Health inherited"])
+    equal("visual", "custom_harbor_regular", Profiles.get(w.state, "visual", "custom_harbor_regular").id)
+    equal("separate-ai", "custom_harbor_regular", Profiles.get(w.state, "ai", "custom_harbor_regular").id)
+    fake.api.ui.button = function(text) return text == "Edit territory " .. AREA end
+    fake.menu()
+    fake.api.ui.button = function(text) return text == "Save territory" end
+    fake.api.ui.slider_int = function() return 4, true end
+    fake.menu()
+    fake.tick(0)
+    equal("updated", 4, w.state.records[AREA].data.population.target)
+    equal("count", 4, w.state.records[AREA].data.population.composition[1].count)
+    equal("retired", "retired", w.state.records.member_6.data.status)
+    equal("no-writes", 0, fake.calls)
+end)
+
+test("ambiguous", function()
+    local w = original()
+    assert(w:apply(order(w, "reconcile")))
+    local patch = mutable(PATCHES)
+    local extra = mutable(patch.factionPatch.memberTypes[1])
+    extra.id = "second"
+    patch.factionPatch.memberTypes[2] = extra
+    patch.territoryPatch.composition[1].count = 3
+    patch.territoryPatch.composition[2] = {memberTypeId = "second", count = 3}
+    assert(patchWorld(w, patch))
+    reject(w, order(w, "reconcile"), "ambiguous-type")
+    equal("no-untyped-dispatch", 0, #Members.report(w.state, AREA).roster)
+    equal("report-once", false, w:reconcileNext())
+    equal("no-busy-retry", true, w:reconcileNext())
+    local assignments = {}
+    for n = 1, 6 do assignments["member_" .. n] = if n <= 3 then regular else "second" end
+    assert(w:apply(order(w, "reconcile", {assignments = assignments})))
+    equal("explicit", "second", w.state.records.member_4.data.memberTypeId)
+    equal("retained", 6, w.state.counters.member)
+end)
+
+test("approved-variation", function()
+    local patch = mutable(PATCHES)
+    patch.npcPresets[1].variationIds = {"cap"}
+    patch.npcPresets[1].requiredFeatures = {"blue_jacket"}
+    local w = populated(uniformPool(), patch)
+    local draws = w.state.streams.appearance.state
+    for i = 1, 6 do
+        local selection = Factions.member(w.state, "member_" .. i).data.desired
+        equal("approved", true, selection.lookId == "default" or selection.lookId == "cap")
+        equal("feature", "blue_jacket", selection.look.features[1])
+    end
+    local restored = World.reopen(w:save())
+    assert(restored:apply(order(restored, "reconcile")))
+    equal("no-variation-redraw", draws, restored.state.streams.appearance.state)
+    equal("same-selection", true, w.state.records.member_1 == restored.state.records.member_1)
+end)
+
+test("population-batch", function()
+    local w = original()
+    assert(patchWorld(w))
+    local area = mutable(w.state.records[AREA].data)
+    area.population.target, area.population.composition[1].count = 9, 9
+    area.windows = {{profile = "night", startMinute = 1200, endMinute = 200, target = 2}}
+    assert(w:apply(Territories.command(w.state, area)))
+    assert(w:reconcileNext())
+    equal("per-update", 8, w.state.counters.member)
+    equal("pending", true, w.state.pending[AREA])
+    local restored = World.reopen(w:save())
+    assert(restored:reconcileNext())
+    equal("ninth", 9, restored.state.counters.member)
+    equal("done", nil, restored.state.pending[AREA])
+    local runtime = Territories.new(9)
+    local _, report = restored:placeResidents(runtime, COURTYARD.boundary.center, 6, nil, nil, {minute = 100})
+    equal("fixed", "fixed-composition", runtime.watches[AREA].profile)
+    equal("unplaced", 3, report[AREA].unplaced)
+    assert(restored:apply(order(restored, "death", {members = {"member_1"}})))
+    assert(restored:reconcileNext())
+    equal("new-id", 10, restored.state.counters.member)
+    equal("historic", "death", restored.state.records.member_1.data.outcome)
+end)

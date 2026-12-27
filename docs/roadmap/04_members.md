@@ -12,8 +12,8 @@
 
 - [x] **04.01** Create separate visual, AI and faction member type registries. Resolve each reference against the pinned revision.
 - [x] **04.02** Validate required visual features and approved variations. Reject a variation that removes an identifying feature.
-- [ ] **04.03** Use vanilla_default for unspecified behavior. Track explicit overrides, duration, interruption and restoration for each supported adjustment.
-- [ ] **04.04** Keep configured maximum, initial and last observed health separate. Reject unsupported ranges and preserve unknown observations.
+- [x] **04.03** Use vanilla_default for unspecified behavior. Track explicit overrides, duration, interruption and restoration for each supported adjustment.
+- [x] **04.04** Keep configured maximum, initial and last observed health separate. Reject unsupported ranges and preserve unknown observations.
 - [x] **04.05** Keep accuracy inactive until units, valid range and readback have been established on the target host.
 - [x] **04.06** Apply the Part 3 patches at expected revision 1. Preserve the original anchors, advance both edited records to 2 and reject stale reapplication.
 
@@ -31,7 +31,7 @@
 - [x] **04.13** Create six Harbor Regular members, reserve the newest two, lower the target and count to four and retire the newest two unreserved members.
 - [x] **04.14** Repeat reconciliation and reload. Verify the same four IDs remain and no new look is drawn.
 - [x] **04.15** Change a shared visual preset and verify existing members retain their pinned selection until explicit refresh.
-- [ ] **04.16** Inject a failed attribute application and verify the member remains uniquely bound with a diagnostic.
+- [x] **04.16** Inject a failed attribute application and verify the member remains uniquely bound with a diagnostic.
 
 ## Evidence log
 
@@ -39,3 +39,4 @@
 | --- | --- | --- | --- |
 | 04.01–04.02, 04.05–04.07 | 4f029e1, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 775 Luau assertions. Checked all three revision pins, feature loss and disabled accuracy. Both Harbor revisions advanced together to 2, preserving the anchors. Stale patches, missing references and invalid count totals left the world unchanged. | Run `node tests/run.mjs` · [Profile, patch and composition scenarios](../../tests/phase04.luau) |
 | 04.08–04.15 | bc2d90b, same SDK and command | Both runs passed 891 Luau assertions each. Reserved 5 and 6, retired 4 then 3, and reopened 1, 2, 5 and 6 without another draw. Covered delayed claim release, limited slots, owner changes, missing types, preserved death history and selective visual refresh. | [Population through migration scenarios](../../tests/phase04.luau) |
+| 04.03–04.04, 04.16 | 29c065a, same offline SDK with fake ownership and attribute adapter | Each session passed 936 Luau assertions. Vanilla issued no writes. A timed adjustment restored the previous activity and respected interruption. Health readback restored 63 instead of initial 115. A failed current-health write retained one binding, reported the confirmed maximum and suspended writes. | [Health, attribute failure and behavior tests](../../tests/phase04.luau) |

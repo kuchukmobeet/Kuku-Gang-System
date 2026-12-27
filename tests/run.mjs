@@ -15,7 +15,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft',
   'member-patch', 'profiles', 'recognition', 'composition',
   'population', 'resident-reload', 'claims', 'logical', 'transfer', 'history', 'pinned', 'migration',
-  'health', 'attribute-failure', 'behavior']
+  'health', 'attribute-failure', 'behavior', 'member-menu', 'ambiguous', 'approved-variation', 'population-batch']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -138,7 +138,7 @@ try {
   const second = session(data, true)
   scenario = 'compare'
   for (const key of Object.keys(first)) check(key, true, first[key] === second[key])
-  console.log('PASS identical snapshots, facts, streams, Harbor selection and courtyard data across two fresh VMs. ' + assertions + ' runner assertions.')
+  console.log('PASS identical snapshots, facts, streams, Harbor selection, courtyard and residents across two fresh VMs. ' + assertions + ' runner assertions.')
 } catch {
   console.error(JSON.stringify({ fixture, seed, scenario, expected: 'completed', observed: 'error', ...failure }))
   process.exitCode = 1

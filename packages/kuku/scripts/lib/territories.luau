@@ -28,6 +28,9 @@ function Territories:step(state, player, rosters, passes, probe, dispatch, envir
             transitions[id] = G.observe(watch, row.data, player, state.clock.worldTimeMs)
             local target, profile = Activities.target(watch, row.data, state.clock.worldTimeMs,
                 environment.minute, environment.weather, environment.weatherVerified)
+            if row.data.population.composition or state.mappings[id] then
+                target, profile = row.data.population.target, "fixed-composition"
+            end
             watch.profile = profile
             table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}, target = target,
                 live = environment.live == true, sessionId = state.sessionId})

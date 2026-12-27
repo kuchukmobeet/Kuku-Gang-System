@@ -2,6 +2,8 @@ local Records = require("@/records")
 local Factions = require("@/factions")
 local Appearance = require("@/appearance")
 local Territories = require("@/territories")
+local Profiles = require("@/profiles")
+local Members = require("@/members")
 local UI = {}
 UI.__index = UI
 
@@ -69,8 +71,19 @@ function UI:territoryMenu(ui)
             if changed then d.boundary.radius = value end
         end
         if ui.slider_int then
-            local value, changed = ui.slider_int("Target", d.population.target, d.population.min or 0, d.population.max)
-            if changed then d.population.target = value end
+            local p = d.population
+            if p.composition then
+                local total = 0
+                for _, item in ipairs(p.composition) do
+                    local value, changed = ui.slider_int("Count " .. item.memberTypeId, item.count, 0, p.max)
+                    if changed then item.count = value end
+                    total += item.count
+                end
+                p.target = total
+            else
+                local value, changed = ui.slider_int("Target", p.target, p.min or 0, p.max)
+                if changed then p.target = value end
+            end
         end
         local capacity, overlaps = Territories.warnings(self.view, d)
         ui.text("Anchor capacity " .. capacity .. " / Target " .. d.population.target)
@@ -92,6 +105,61 @@ function UI:territoryMenu(ui)
     end
     for id, row in pairs(self.view.records) do
         if row.kind == "territory" and ui.button("Edit territory " .. id) then self:editTerritory(id) end
+    end
+end
+
+-- Seed an editable pair from a custom faction's first selectable model.
+-- The normal patch transaction still validates local restrictions on the tick.
+function UI:regulars(site)
+    local def = Factions.find(self.view, site.factionId)
+    local model
+    for _, candidate in ipairs(def.models) do
+        if candidate.weight > 0 and candidate.verification ~= "unavailable" then model = candidate break end
+    end
+    if not model then return false, "no-eligible-look" end
+    local key = def.id .. "_regular"
+    local patch = {
+        schemaVersion = 1,
+        npcPresets = {{id = key, name = def.name .. " look", revision = 1, model = model.model,
+            lookId = model.defaultLookId}},
+        aiTypes = {{id = key, name = def.name .. " AI", revision = 1}},
+        factionPatch = {id = def.id, expectedRevision = def.revision, memberTypes = {
+            {id = "regular", name = "Regular", npcPresetId = key, aiTypeId = key},
+        }},
+        territoryPatch = {id = site.id, expectedRevision = site.revision,
+            composition = {{memberTypeId = "regular", count = site.population.target}}},
+    }
+    return self:enqueue(Members.command(self.view, "member-patch", site.id, {patch = patch}))
+end
+
+function UI:memberMenu(ui)
+    ui.text("Member types / Offline")
+    for id, row in pairs(self.view.records) do
+        if row.kind == "territory" then
+            local faction = self.view.records[row.data.factionId]
+            if faction and not faction.data.memberTypes and not row.data.population.composition
+                and ui.button("Create regulars " .. id) then
+                local _, reason = self:regulars(row.data)
+                self.issue = reason
+            end
+        elseif row.kind == "faction" then
+            for _, item in ipairs(row.data.memberTypes or {}) do
+                local visual = Profiles.get(self.view, "visual", item.npcPresetId)
+                local ai = Profiles.get(self.view, "ai", item.aiTypeId)
+                ui.text(row.data.name .. " / " .. item.name)
+                if visual and ai then
+                    ui.text(visual.name .. " / " .. visual.model .. " / " .. visual.lookId)
+                    ui.text(ai.name .. " / " .. ai.behaviorProfileId .. " / Accuracy disabled")
+                    if ai.maxHealth then
+                        ui.text("Initial " .. ai.initialHealth .. " / Maximum " .. ai.maxHealth)
+                    else
+                        ui.text("Health inherited")
+                    end
+                else
+                    ui.text("Missing profile")
+                end
+            end
+        end
     end
 end
 
@@ -129,6 +197,7 @@ function UI:factionMenu(ui)
         end
     end
     self:territoryMenu(ui)
+    if not self.draft then self:memberMenu(ui) end
 end
 
 function UI:enqueue(command)
@@ -152,6 +221,8 @@ function UI:tick(seconds)
         if request == self.pendingDraft then
             self.pendingDraft = nil
             if ok then self.draft, self.issue = nil, nil else self.issue = reason end
+        elseif request.action == "member-patch" and not ok then
+            self.issue = reason
         end
         if not ok then self.host:report(reason) end
     end
