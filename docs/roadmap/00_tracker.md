@@ -7,7 +7,7 @@
 There are 196 implementation and verification checks. Start at the first unchecked phase. The boxes below summarize phases and do not add to the task count.
 
 - [x] [01 · Project foundation and test harness](01_foundation.md) — 17 checks
-- [ ] [02 · Factions, model catalogs and saved looks](02_factions.md) — 16 checks
+- [x] [02 · Factions, model catalogs and saved looks](02_factions.md) — 16 checks
 - [ ] [03 · Territory geometry, capacity and activity data](03_territories.md) — 18 checks
 - [ ] [04 · Member types, attributes and population reconciliation](04_members.md) — 16 checks
 - [ ] [05 · World slots, checkpoints and recovery](05_checkpoints.md) — 16 checks

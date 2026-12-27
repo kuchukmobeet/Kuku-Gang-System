@@ -10,7 +10,7 @@ Use Node.js 24 and VISE Offline Luau 0.1.0 on Windows x64. Place the extracted S
 node tests/run.mjs
 ```
 
-The runner checks the six design fixtures, loads [the package](packages/kuku) in a temporary directory and compares two fresh VISE sessions. It returns a nonzero exit code on failure. No game installation, npm install or live native calls are required. See [Phase 01 evidence](docs/phase01.md) for the run record and scope.
+The runner checks the six design fixtures, loads [the package](packages/kuku) in a temporary directory and compares two fresh VISE sessions. It returns a nonzero exit code on failure. No game installation, npm install or live native calls are required. See [Phase 01 evidence](docs/phase01.md) and [Phase 02 faction presets and verification](docs/phase02.md).
 
 ## Roadmap
 
