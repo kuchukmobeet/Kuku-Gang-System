@@ -334,3 +334,125 @@ test("migration", function()
     equal("same-count", 6, w.state.counters.member)
     equal("same-stream", before, w.state.streams.appearance.state)
 end)
+
+local function confirmed(w, adapter)
+    local runtime = Territories.new(1)
+    local tickets = w:placeResidents(runtime, COURTYARD.boundary.center, 1)
+    local ticket = tickets[1]
+    assert(runtime.ledger:update(ticket, "active"))
+    adapter.owner = ticket
+    return w:attributes(runtime.ledger, adapter), ticket, runtime
+end
+
+local function adapterForTest()
+    local host = {writes = {}, health = 75, maximum = 100, activity = "vanilla"}
+    function host.owns(ticket) return ticket == host.owner end
+    function host.setMaximum(_, n)
+        table.insert(host.writes, "maximum")
+        host.maximum = n
+        return true
+    end
+    function host.getMaximum() return host.maximum end
+    function host.setHealth(_, n)
+        table.insert(host.writes, "health")
+        if host.refuse then return false end
+        host.health = n
+        return true
+    end
+    function host.getHealth() return host.health end
+    function host.getActivity() return host.activity end
+    function host.setActivity(_, id)
+        table.insert(host.writes, id)
+        host.activity = id
+        return true
+    end
+    return host
+end
+
+local function customized()
+    local patch = mutable(PATCHES)
+    local ai = patch.aiTypes[1]
+    ai.maxHealth, ai.initialHealth = 150, 115
+    ai.behaviorProfileId, ai.activityId, ai.durationMs = "temporary_activity", "watch", 500
+    return populated(nil, patch, support)
+end
+
+test("health", function()
+    local w, host = customized(), adapterForTest()
+    local control, ticket = confirmed(w, host)
+    local before = w.state.records.member_1.data
+    equal("unknown", "unknown", before.health.status)
+    equal("max", 150, before.ai.maxHealth)
+    equal("initial", 115, before.ai.initialHealth)
+    equal("initialized", true, control:health(ticket, "initialize"))
+    equal("order", "maximum,health", table.concat(host.writes, ","))
+    equal("once", false, control:health(ticket, "initialize"))
+    host.health = 63
+    equal("observed", true, control:health(ticket, "observe"))
+    equal("confirmed", 63, w.state.records.member_1.data.health.observed)
+    equal("no-reset", false, control:health(ticket, "restore"))
+    equal("unmodified", 63, host.health)
+    local restored = World.reopen(w:save(), nil, support)
+    local fresh, replacement = confirmed(restored, host)
+    host.health = 100
+    equal("restored", true, fresh:health(replacement, "restore"))
+    equal("wounded", 63, host.health)
+    equal("old-ticket", false, fresh:health(ticket, "restore"))
+    host.health = nil
+    equal("read-failure", false, fresh:health(replacement, "observe"))
+    equal("unknown-preserved", "unknown", restored.state.records.member_1.data.health.status)
+    equal("no-fabrication", nil, restored.state.records.member_1.data.health.observed)
+    equal("blocked", false, fresh:health(replacement, "restore"))
+    equal("no-more-writes", 4, #host.writes)
+end)
+
+test("attribute-failure", function()
+    local w, host = customized(), adapterForTest()
+    local control, ticket, runtime = confirmed(w, host)
+    host.refuse = true
+    equal("failed", false, control:health(ticket, "initialize"))
+    equal("diagnostic", "health-write-failed", control.diagnostics.member_1)
+    local data = w.state.records.member_1.data
+    equal("confirmed-max", 150, data.health.observedMax)
+    equal("unknown-current", "unknown", data.health.status)
+    equal("suspended", true, data.health.suspended)
+    equal("no-retry", false, control:health(ticket, "initialize"))
+    equal("attempts", 2, #host.writes)
+    equal("bound", 1, runtime.ledger.count)
+    equal("same-ticket", true, runtime.ledger.bindings.member_1.ticket == ticket)
+    equal("no-respawn", 0, #w:placeResidents(runtime, COURTYARD.boundary.center, 1))
+    equal("reconciled", true, control:health(ticket, "reconcile"))
+    equal("preserved", 75, w.state.records.member_1.data.health.observed)
+    equal("no-write-on-reconcile", 2, #host.writes)
+    host.owner = nil
+    equal("unverified", false, control:health(ticket, "observe"))
+    equal("identity-failed", "unverified-binding", control.diagnostics.member_1)
+end)
+
+test("behavior", function()
+    local w, host = populated(), adapterForTest()
+    local control, ticket = confirmed(w, host)
+    equal("inherited", true, control:start(ticket))
+    equal("default-health", true, control:health(ticket, "initialize"))
+    equal("no-writes", 0, #host.writes)
+    local adjusted = customized()
+    local overlay, active = confirmed(adjusted, host)
+    equal("start", true, overlay:start(active))
+    equal("no-repeat", false, overlay:start(active))
+    adjusted:advance(0.499, true)
+    overlay:tick()
+    equal("not-yet", "watch", host.activity)
+    adjusted:advance(0.001, true)
+    overlay:tick()
+    equal("restored", "vanilla", host.activity)
+    overlay:start(active)
+    equal("interrupted", true, overlay:interrupt(active))
+    equal("resume", "vanilla", host.activity)
+    overlay:start(active)
+    host.activity = "combat"
+    local countBefore = #host.writes
+    overlay:interrupt(active)
+    equal("external", "combat", host.activity)
+    equal("no-reissue", countBefore, #host.writes)
+    equal("inactive", nil, next(overlay.overrides))
+end)

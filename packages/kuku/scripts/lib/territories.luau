@@ -30,7 +30,7 @@ function Territories:step(state, player, rosters, passes, probe, dispatch, envir
                 environment.minute, environment.weather, environment.weatherVerified)
             watch.profile = profile
             table.insert(requests, {def = row.data, watch = watch, members = rosters[id] or {}, target = target,
-                live = environment.live == true})
+                live = environment.live == true, sessionId = state.sessionId})
         end
     end
     local tickets, reports = self.ledger:allocate(requests, passes, probe, dispatch)

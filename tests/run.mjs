@@ -14,7 +14,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'overlap', 'placement', 'capacity', 'probes', 'shortfall',
   'movement', 'social', 'schedules', 'objects', 'extensions', 'courtyard', 'territory-draft',
   'member-patch', 'profiles', 'recognition', 'composition',
-  'population', 'resident-reload', 'claims', 'logical', 'transfer', 'history', 'pinned', 'migration']
+  'population', 'resident-reload', 'claims', 'logical', 'transfer', 'history', 'pinned', 'migration',
+  'health', 'attribute-failure', 'behavior']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'

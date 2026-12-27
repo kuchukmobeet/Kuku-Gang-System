@@ -129,6 +129,7 @@ local function reserve(self, request, member, probe)
             local point, status = checkPoint(self, request, a, sample(a, pass), probe)
             if point then
                 local ticket = table.freeze({
+                    sessionId = request.sessionId,
                     territoryId = def.id, anchorId = a.id, memberId = member.id, preview = member.preview == true,
                     position = point, height = status, headingRadians = a.headingRadians, spacing = a.spacing or 1,
                 })

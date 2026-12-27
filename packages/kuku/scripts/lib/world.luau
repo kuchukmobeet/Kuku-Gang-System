@@ -4,6 +4,7 @@ local Factions = require("@/factions")
 local Territories = require("@/territories")
 local Profiles = require("@/profiles")
 local Members = require("@/members")
+local Attributes = require("@/attributes")
 local World = {}
 World.__index = World
 
@@ -51,7 +52,7 @@ function World:subscribe(fn)
 end
 
 -- Work only on captured plain data. No host calls or callbacks during staging.
-local function stage(base, command, support)
+local function stage(base, command, support, evidence)
     if command.worldId ~= base.worldId or not rawequal(command.sessionId, base.sessionId) then
         return nil, "wrong-session"
     end
@@ -68,7 +69,13 @@ local function stage(base, command, support)
         if changes ~= nil then return nil, "mixed-command" end
         local reason
         local action = command.action
-        if action == "reconcile" or action == "claim" or action == "release" or action == "transfer"
+        if action == "record-health" and evidence then
+            if base.records[evidence.row.id] ~= evidence.row then return nil, "stale-record" end
+            local data = table.clone(evidence.row.data)
+            data.health = evidence.health
+            changes = {{kind = "resident", id = evidence.row.id, expectedRevision = evidence.row.revision,
+                refs = evidence.row.refs, data = table.freeze(data)}}
+        elseif action == "reconcile" or action == "claim" or action == "release" or action == "transfer"
             or action == "refresh-member" or action == "death" then
             changes, reason = Members.plan(base, command, nextState, counters, streams)
             if changes and action == "reconcile" and #changes == 0 and not base.pending[command.area] then
@@ -185,11 +192,11 @@ function World:placeResidents(runtime, player, passes, probe, dispatch, environm
     return runtime:step(self.state, player, rosters, passes, probe, dispatch, environment)
 end
 
-function World:apply(command)
+local function commit(self, command, evidence)
     if self.publishing then return false, "publishing" end
     local captured, reason = Records.capture(command)
     if not captured then return false, reason end
-    local state, facts = stage(self.state, captured, self.support)
+    local state, facts = stage(self.state, captured, self.support, evidence)
     if not state then return false, facts end
     self.state = state
     self.publishing = true
@@ -203,6 +210,21 @@ function World:apply(command)
     end
     self.publishing = false
     return true, facts
+end
+
+function World:apply(command)
+    return commit(self, command)
+end
+
+function World:attributes(ledger, adapter)
+    return Attributes.new(self, ledger, adapter)
+end
+
+function World:recordHealth(row, health)
+    local captured = Records.capture(health)
+    if not captured or row.kind ~= "resident" then return false, "invalid-observation" end
+    return commit(self, Members.command(self.state, "record-health", row.data.homeTerritoryId),
+        {row = row, health = captured})
 end
 
 return World
