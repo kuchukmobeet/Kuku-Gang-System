@@ -277,6 +277,7 @@ test("outcomes", function()
     trace("streams", replayStreams)
 end)
 
+-- Additional scenarios
 local step = 0
 vise.on_tick(function()
     step += 1

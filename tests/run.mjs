@@ -8,7 +8,8 @@ const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
 const demo = join(sdk, 'bin', 'vise-offline-demo.exe')
 const seed = 42
-const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clock', 'streams', 'replay', 'outcomes']
+const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clock', 'streams', 'replay', 'outcomes',
+  'catalog', 'validation', 'sampling']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -27,6 +28,19 @@ function check(label, expected, observed) {
   if (expected === observed) return
   failure = { scenario, check: label, expected: safe(expected), observed: safe(observed) }
   throw new Error('failed')
+}
+
+// Encode JSON as plain Luau data. Escape every string byte, including keys.
+function literal(value) {
+  if (typeof value === 'string') {
+    return '"' + Array.from(Buffer.from(value), byte => '\\' + String(byte).padStart(3, '0')).join('') + '"'
+  }
+  if (Array.isArray(value)) return '{' + value.map(literal).join(',') + '}'
+  if (value && typeof value === 'object') {
+    return '{' + Object.entries(value).map(([k, v]) => '[' + literal(k) + ']=' + literal(v)).join(',') + '}'
+  }
+  if (typeof value === 'boolean' || Number.isFinite(value)) return String(value)
+  throw new Error('invalid fixture value')
 }
 
 function session(data, instrument) {
@@ -54,7 +68,9 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      appendFileSync(entry, '\n' + read(join(root, 'tests', 'suite.luau')))
+      const phase02 = read(join(root, 'tests', 'phase02.luau'))
+      appendFileSync(entry, '\nlocal HARBOR = ' + literal(data.originalFaction) + '\n')
+      appendFileSync(entry, read(join(root, 'tests', 'suite.luau')).replace('-- Additional scenarios', () => phase02))
     }
     const run = spawnSync(demo, ['--watch', scripts], {
       cwd: temp, input: '\n'.repeat(cases.length) + 'quit\n', encoding: 'utf8', timeout: 15000, windowsHide: true,

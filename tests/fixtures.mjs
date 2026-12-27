@@ -39,6 +39,7 @@ export function extract(parts, check) {
   register(events.instance)
   register(policy)
 
+  const originalFaction = structuredClone(faction)
   function patch(target, update, destination, key) {
     check('patch-target', true, update.id === target.id)
     check('patch-revision', target.revision, update.expectedRevision)
@@ -51,7 +52,7 @@ export function extract(parts, check) {
   check('faction-link', true, territory.factionId === faction.id)
   check('anchors', 2, territory.spawnAnchors.length)
   check('composition', territory.population.target, territory.population.composition.reduce((n, row) => n + row.count, 0))
-  return { faction, territory, patches, conflicts, events, policy, byId }
+  return { originalFaction, faction, territory, patches, conflicts, events, policy, byId }
 }
 
 export function rejectionTests(parts, check) {
