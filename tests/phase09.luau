@@ -255,11 +255,16 @@ local function probeFixture(mode)
     f.on_unload=function(fn) f.unload=fn end
     f.log=function(s) table.insert(f.logs,s) end
     local polls,hash=0,nil
+    local sites={}
+    f.targets={}
     function n.call(key,sig,h,...)
         if key=="PLAYER::PLAYER_PED_ID" then return player end
-        if key=="ENTITY::DOES_ENTITY_EXIST" then return h==player or f.deleted==0 end
+        if key=="ENTITY::DOES_ENTITY_EXIST" then return h==player or not f.targets[h] end
         if key=="PED::IS_PED_A_PLAYER" then return h==player end
-        if key=="ENTITY::GET_ENTITY_COORDS" then return 10,20,4 end
+        if key=="ENTITY::GET_ENTITY_COORDS" then
+            if h==player then return 10,20,4 end
+            return table.unpack(sites[h])
+        end
         if key=="ENTITY::GET_ENTITY_HEADING" then return 0 end
         if key=="MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD" then
             local _,_,out=...
@@ -279,15 +284,26 @@ local function probeFixture(mode)
         end
         if key=="STREAMING::HAS_MODEL_LOADED" then return mode~="timeout" end
         if key=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then f.streams+=1 return end
-        if key=="VISE::_CREATE_PED_TRACKED" then f.submitted+=1 return 7 end
+        if key=="VISE::_CREATE_PED_TRACKED" then
+            f.submitted+=1
+            sites[if f.submitted==1 then a else b]={...}
+            return if mode=="duplicate" then 7 else 6+f.submitted
+        end
         if key=="VISE::_CREATE_RESULT" then
             polls+=1
+            if f.submitted==2 then
+                if not f.first then f.first=h end
+                if mode=="collision" then return 2,b end
+                if mode=="staggered" and h==8 and polls==1 then return 1,nil end
+                if mode=="swapped" then return 2,if h==7 then b else a end
+                return 2,if h==7 then a else b
+            end
             if polls==1 or (mode=="late" and polls<50) then return 1,nil end
             if mode=="player" then return 2,player end
             if mode=="changed" and polls>2 then return 2,b end
             return 2,a
         end
-        if key=="VISE::_CREATE_RELEASE" then f.freed+=1 return h==7 end
+        if key=="VISE::_CREATE_RELEASE" then f.freed+=1 return h==7 or h==8 end
         if key=="ENTITY::GET_ENTITY_MODEL" then return if mode=="mismatch" then "other" else hash end
         if key=="ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT" then
             return mode~="unowned" and (mode~="lost" or polls<4)
@@ -295,6 +311,7 @@ local function probeFixture(mode)
         if key=="PED::DELETE_PED" then
             f.deleted+=1
             f.target=buffer.readstring(h,0,16)
+            f.targets[f.target]=true
             return
         end
         error("unexpected "..key)
@@ -318,6 +335,27 @@ test("live-probe-guard",function()
         equal(mode.."-deletes",if mode=="ok" then 1 else 0,f.deleted)
         if mode=="ok" then
             equal("only-confirmed",a,f.target)
+            equal("absent",true,string.find(f.logs[#f.logs],"confirmed absent",1,true)~=nil)
+        end
+    end
+end)
+
+test("pair-probe",function()
+    for _,mode in ipairs({"ok","staggered","collision","swapped","duplicate"}) do
+        local success=mode=="ok" or mode=="staggered"
+        local f=probeFixture(mode)
+        runOwnershipProbe(f,true,true)
+        for _=1,100 do f.tick(0.25) end
+        f.unload("reload")
+        equal(mode.."-submitted",2,f.submitted)
+        equal(mode.."-poll",if mode=="duplicate" then nil else 8,f.first)
+        equal(mode.."-released",if mode=="duplicate" then 0 else 2,f.freed)
+        equal(mode.."-stream",1,f.streams)
+        equal(mode.."-deletes",if success then 2 else 0,f.deleted)
+        if success then
+            equal("a-confirmed",true,f.targets[a])
+            equal("b-confirmed",true,f.targets[b])
+            equal("all-released",true,string.find(f.logs[#f.logs],"submitted=2 held=0 deletes=2",1,true)~=nil)
             equal("absent",true,string.find(f.logs[#f.logs],"confirmed absent",1,true)~=nil)
         end
     end
