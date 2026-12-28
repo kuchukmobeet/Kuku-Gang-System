@@ -60,6 +60,7 @@ function Host:attach(app)
         self:call("menu-register", ui.on_menu, function()
             self:call("menu", ui.window, "Kuku Gang System", function()
                 app:menu(function(view)
+                    if not app:slotMenu(ui) then return end
                     ui.text("World revision " .. tostring(view.worldRevision))
                     ui.text("World time (ms) " .. tostring(view.clock.worldTimeMs))
                     if type(ui.button) == "function" then app:factionMenu(ui) end

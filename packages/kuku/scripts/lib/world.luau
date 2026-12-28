@@ -38,7 +38,7 @@ function World.reopen(snapshot, report, support)
 end
 
 function World:advance(seconds, playing)
-    if self.publishing then return end
+    if self.publishing or self.suspended then return end
     local clock = Sources.advance(self.state.clock, seconds, playing)
     if clock ~= self.state.clock then
         local nextState = table.clone(self.state)
@@ -193,6 +193,7 @@ end
 -- Only eligible residents can request a new placement. Held bindings remain
 -- in the shared ledger until their independent departure is confirmed.
 function World:placeResidents(runtime, player, passes, probe, dispatch, environment)
+    if self.suspended or self.physicalBlocked then return {}, {}, {}, "reconciliation-required" end
     local rosters = {}
     for id in pairs(self.state.owners) do
         rosters[id] = Members.report(self.state, id, runtime.ledger).roster
@@ -200,12 +201,23 @@ function World:placeResidents(runtime, player, passes, probe, dispatch, environm
     return runtime:step(self.state, player, rosters, passes, probe, dispatch, environment)
 end
 
+function World:confirmTeardown(sessionId, confirmed)
+    if self.suspended or sessionId ~= self.state.sessionId or confirmed ~= true then return false end
+    self.physicalBlocked = false
+    return true
+end
+
 local function commit(self, command, evidence)
+    if self.suspended then return false, "inactive-world" end
     if self.publishing then return false, "publishing" end
     local captured, reason = Records.capture(command)
     if not captured then return false, reason end
     local state, facts = stage(self.state, captured, self.support, evidence)
     if not state then return false, facts end
+    if self.admit and state ~= self.state then
+        local ok, issue = self.admit(state)
+        if not ok then return false, issue end
+    end
     self.state = state
     self.publishing = true
     local count = #self.subscribers

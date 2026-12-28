@@ -212,8 +212,49 @@ function UI:menu(render)
     return render(self.view, function(command) return self:enqueue(command) end)
 end
 
+function UI:slotMenu(ui)
+    local slots = self.slots
+    if not slots then return true end
+    ui.text("Both checkpoint banks share one file. Back it up before recovery.")
+    ui.text(slots.status)
+    if slots.world then
+        ui.text(slots.name .. " / " .. self.view.worldId .. " / checkpoint " .. slots.sequence)
+        if slots:isDirty() then ui.text("Unsaved changes") end
+    end
+    if self.slotRequest or not ui.button then return false end
+    local function button(label, action, id)
+        if not self.slotRequest and ui.button(label) then self.slotRequest = {action = action, id = id} end
+    end
+    if slots.suspended then
+        if slots.world then button("Resume selected world", "resume") end
+        button("Refresh slots", "scan")
+        for id in pairs(slots.worlds) do button("Open " .. id, "open", id) end
+        button("Create new world", "create", "Kuku world")
+        return false
+    end
+    button("Save now", "flush")
+    button("Suspend or switch", "suspend")
+    return not self.slotRequest
+end
+
 function UI:tick(seconds)
     self.ticks += 1
+    if self.slots then
+        local request = self.slotRequest
+        if request then
+            self.slotRequest = nil
+            self.slots[request.action](self.slots, request.id)
+            if self.slots.world and self.world ~= self.slots.world then
+                self.world = self.slots.world
+                self.view = self.world.state
+                self.appearance = Appearance.new(self.world, 0)
+                self.queue, self.pendingDraft, self.draft, self.base, self.issue = {}, nil, nil, nil, nil
+            end
+            return
+        end
+        if self.slots.suspended then return end
+        self.slots:tick()
+    end
     self.world:advance(seconds, self.host:playing())
     for _ = 1, math.min(4, #self.queue) do
         local request = table.remove(self.queue, 1)

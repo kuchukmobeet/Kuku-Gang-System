@@ -1,0 +1,158 @@
+local Storage = require("@/storage")
+local Checkpoint = require("@/checkpoint")
+local World = require("@/world")
+local Records = require("@/records")
+local Slots = {}
+Slots.__index = Slots
+
+function Slots.new(api, report, clock, support)
+    return setmetatable({
+        api = api, report = report, now = clock or function() return 0 end, support = support,
+        status = "select-world", worlds = {}, suspended = true, accepted = 0,
+    }, Slots)
+end
+
+function Slots:fail(reason)
+    self.status = reason
+    if self.report then pcall(self.report, reason) end
+    return false, reason
+end
+
+function Slots:scan()
+    local sizes, issue = Storage.scan(self.api)
+    if not sizes then return self:fail(issue) end
+    local worlds = {}
+    for key in pairs(sizes) do
+        local id = key:match("^kuku_([%w_-]+)_[AB]$")
+        if id then worlds[id] = true end
+    end
+    self.sizes, self.worlds = sizes, worlds
+    if not self.world and not next(worlds) then self.status = "empty-or-unreadable" end
+    return true
+end
+
+function Slots:suspend()
+    self.suspended = true
+    if self.world then self.world.suspended = true end
+    self.status = "association-unknown"
+end
+
+function Slots:activate(world, name, bank, sequence, status)
+    local id = world.state.worldId
+    if self.world then self.world.suspended = true end
+    self.world, self.name, self.bank, self.sequence = world, name, bank, sequence
+    self.suspended, self.status = false, status
+    self.attempts, self.age, self.dirty = 0, 0, bank == nil or status == "migrated"
+    self.saved = if self.dirty then nil else world.state
+    self.worlds[id] = true
+    self.claims = {}
+    for memberId, row in pairs(world.state.records) do
+        if row.kind == "resident" and row.data.claim then self.claims[memberId] = row.data.claim end
+    end
+    world.physicalBlocked = bank ~= nil
+    world.admit = function(state)
+        if self.world ~= world or self.suspended then return false, "inactive-world" end
+        local candidate, size = Checkpoint.pack(state, name, self.sequence + 1)
+        if not candidate then return self:fail(size) end
+        local total, issue = Storage.fit(self.sizes, id, size.bytes)
+        if not total then return self:fail(issue) end
+        return true
+    end
+    world:subscribe(function(_, state)
+        if self.world == world then
+            self.dirty = true
+            self.attempts = 0
+        end
+    end)
+    return true
+end
+
+function Slots:create(name, seed)
+    if self:isDirty() then return self:fail("save-before-switch") end
+    self:suspend()
+    if not self:scan() then return false, self.status end
+    local n = 1
+    while self.worlds["world_" .. n] do n += 1 end
+    local id = "world_" .. n
+    local world = World.new(id, seed or 42, self.report, self.support)
+    local bank, size = Checkpoint.pack(world.state, name, 1)
+    if not bank then return self:fail(size) end
+    local total, issue = Storage.fit(self.sizes, id, size.bytes)
+    if not total then return self:fail(issue) end
+    return self:activate(world, name, nil, 0, "new-unsaved")
+end
+
+function Slots:open(id)
+    if not Records.id(id) then return self:fail("invalid-slot") end
+    if self:isDirty() then return self:fail("save-before-switch") end
+    self:suspend()
+    if not self.api or not self.api.get then return self:fail("storage-unavailable") end
+    local best, degraded, migrated
+    for _, side in ipairs({"A", "B"}) do
+        local ok, bank = pcall(self.api.get, Storage.key(id, side))
+        if not ok then return self:fail("store-unreadable") end
+        if bank ~= nil then
+            local state, issue = Checkpoint.unpack(bank, id, self.support)
+            if issue == "newer-schema" then return self:fail(issue) end
+            if not state then
+                degraded = true
+            elseif best and bank.checkpointSeq == best.value.checkpointSeq then
+                if not Storage.same(bank, best.value) then return self:fail("conflicting-sequence") end
+            elseif not best or bank.checkpointSeq > best.value.checkpointSeq then
+                best = {side = side, value = bank, state = state}
+                migrated = bank.schemaVersion < Checkpoint.version
+            end
+        end
+    end
+    if not best then return self:fail(if degraded then "no-valid-bank" else "empty-or-unreadable") end
+    if not self:scan() then return false, self.status end
+    local world = World.reopen(best.state, self.report, self.support)
+    local status = if migrated then "migrated" elseif degraded then "fallback" else "loaded"
+    return self:activate(world, best.value.name, best.side, best.value.checkpointSeq, status)
+end
+
+function Slots:isDirty()
+    return self.world ~= nil and (self.dirty or self.saved ~= self.world.state)
+end
+
+-- Tick only. No unload writes. A successful readback proves in-session acceptance.
+function Slots:flush()
+    if self.suspended or not self.world then return self:fail("inactive-world") end
+    if not self:isDirty() then return true end
+    self.dirty, self.age, self.attempts = true, 0, self.attempts + 1
+    local state = self.world.state
+    local bank, size = Checkpoint.pack(state, self.name, self.sequence + 1)
+    if not bank then return self:fail(size) end
+    if not self:scan() then return false, self.status end
+    local total, issue = Storage.fit(self.sizes, state.worldId, size.bytes)
+    if not total then return self:fail(issue) end
+    local side = if self.bank == "A" then "B" else "A"
+    local key = Storage.key(state.worldId, side)
+    local started = self.now()
+    local ok, written = pcall(self.api.set, key, bank)
+    local elapsed = self.now() - started
+    self.metrics = {writeMs = elapsed, bytes = size.bytes, nodes = size.nodes, reserved = total}
+    if not ok then return self:fail("write-threw") end
+    if written ~= true then return self:fail("write-refused") end
+    local read, value = pcall(self.api.get, key)
+    if not read or not Storage.same(bank, value) then return self:fail("readback-failed") end
+    self.sizes[key] = size.bytes
+    self.saved, self.sequence, self.bank = state, bank.checkpointSeq, side
+    self.accepted, self.attempts, self.dirty = self.accepted + 1, 0, false
+    self.status = "accepted-in-session"
+    return true
+end
+
+function Slots:tick()
+    if self.suspended or not self:isDirty() or self.attempts >= 3 then return end
+    self.age += 1
+    if self.age >= (if self.dirty then 8 else 120) then self:flush() end
+end
+
+function Slots:resume()
+    if not self.world then return self:fail("select-world") end
+    self.world.suspended, self.suspended, self.status = false, false, "resumed"
+    return true
+end
+
+return Slots

@@ -3,10 +3,16 @@ local Storage = {}
 
 local function quoted(s, limit)
     if #s > limit then return nil, "string-limit" end
-    if string.find(s, "%z") then return nil, "nul-byte" end
+    if string.find(s, "\0", 1, true) then return nil, "nul-byte" end
     local bytes = #s + 2
     -- Use the longest JSON escape for control bytes.
-    if string.find(s, '[%c"\\]') then
+    if #s > 128 then
+        -- Plain byte searches avoid the VM's per-character pattern budget.
+        for i = 1, 31 do
+            if string.find(s, string.char(i), 1, true) then return #s * 6 + 2 end
+        end
+        if string.find(s, '"', 1, true) or string.find(s, '\\', 1, true) then return #s * 2 + 2 end
+    elseif string.find(s, '[%c"\\]') then
         for c in string.gmatch(s, '[%c"\\]') do
             bytes += if c == '"' or c == '\\' then 1 else 5
         end

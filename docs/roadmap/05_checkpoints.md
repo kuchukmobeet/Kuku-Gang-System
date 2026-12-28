@@ -11,10 +11,10 @@
 ## Storage contract
 
 - [ ] **05.01** Define an explicit world selector. Assign immutable world IDs and display the active slot. Suspend updates during uncertain game-save association.
-- [ ] **05.02** Serialize definitions, pinned revisions, logical members, current territory owners, counters, clock remainder and random streams. Exclude handles, requests to native APIs and closures.
-- [ ] **05.03** Reserve schema fields for conflict cursors, event claims and receipts, faction commitments and pending decisions. Version migrations independently of checkpoint sequence.
-- [ ] **05.04** Implement storage validation for dense arrays, string-keyed maps, finite values, empty tables, omitted optional fields and unsupported values.
-- [ ] **05.05** Preflight both banks, other package keys and all slots against the documented limits. Test depth 8 versus 9, 1024 versus 1025 nodes and the 64 KiB default file cap.
+- [x] **05.02** Serialize definitions, pinned revisions, logical members, current territory owners, counters, clock remainder and random streams. Exclude handles, requests to native APIs and closures.
+- [x] **05.03** Reserve schema fields for conflict cursors, event claims and receipts, faction commitments and pending decisions. Version migrations independently of checkpoint sequence.
+- [x] **05.04** Implement storage validation for dense arrays, string-keyed maps, finite values, empty tables, omitted optional fields and unsupported values.
+- [x] **05.05** Preflight both banks, other package keys and all slots against the documented limits. Test depth 8 versus 9, 1024 versus 1025 nodes and the 64 KiB default file cap.
 
 ## Checkpoint and recovery
 
@@ -37,4 +37,4 @@
 
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| 05.02–05.05 | 38d484e, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 1,034 assertions each. Restored the Harbor members, clock carry and claims. Checked depth, nodes, map and array shape, unsupported values, key budget and the two-bank file budget. | Run `node tests/run.mjs` · [Storage tests](../../tests/phase05.luau) |
