@@ -11,8 +11,8 @@ There are 196 implementation and verification checks. Start at the first uncheck
 - [x] [03 · Territory geometry, capacity and activity data](03_territories.md) — 18 checks
 - [x] [04 · Member types, attributes and population reconciliation](04_members.md) — 16 checks
 - [ ] [05 · World slots, checkpoints and recovery](05_checkpoints.md) — 16 checks
-- [ ] [06 · Persistent conflicts and streaming transitions](06_conflicts.md) — 18 checks
-- [ ] [07 · Modular events and resource reservations](07_events.md) — 19 checks
+- [x] [06 · Persistent conflicts and streaming transitions](06_conflicts.md) — 18 checks
+- [x] [07 · Modular events and resource reservations](07_events.md) — 19 checks
 - [ ] [08 · Faction action AI and autonomous world loop](08_decisions.md) — 19 checks
 - [ ] [09 · VISE capability verification and live territories](09_live.md) — 19 checks
 - [ ] [10 · Editors, previews and diagnostics](10_editors.md) — 19 checks

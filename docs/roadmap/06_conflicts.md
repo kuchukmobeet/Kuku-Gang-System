@@ -22,7 +22,7 @@
 - [x] **06.07** Choose a duration once from the pinned profile. Exercise the Part 4 test thresholds at 75% and 100% with a deterministic fixture.
 - [x] **06.08** Handle disabled progression, pause, invalid time and closed-game intervals without catch-up for excluded time.
 - [x] **06.09** Accept a validated abstract result once. Test retaining ownership and permitted transfer, rejecting stale territory revisions and ineligible participants.
-- [ ] **06.10** Record a single resolution key, result and any owner change in one update. Reconcile composition and release event claims through Phase 7.
+- [x] **06.10** Record a single resolution key, result and any owner change in one update. Reconcile composition and release event claims through Phase 7.
 
 ## Restoration
 
@@ -43,3 +43,4 @@
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
 | 06.01–06.09, 06.11–06.18 | 2b48677, clean Windows checkout with VISE Offline Luau 0.1.0 | Each session passed 1,184 Luau assertions. At the 137,000 ms cutoff two intervals advanced from 120,000 to 130,000. A checkpoint reload added 7,000 ms and a partial restore at 140,000 added zero. Tested scheduling, missing observations, terminal absorption, interruption and timeout. The 75% and 100% thresholds test accounting only. Gameplay outcome tuning remains open in the tracker. | Run `node tests/run.mjs` · [Conflict tests](../../tests/phase06.luau) |
+| 06.10 | 8eb610f, clean Windows VISE Offline | A single resolution update ends the linked event and releases member and commitment. | [Linked scenario](../../tests/phase07.luau) |
