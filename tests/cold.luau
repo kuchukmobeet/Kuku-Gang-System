@@ -1,6 +1,9 @@
 local Factions = require("@/factions")
 local Territories = require("@/territories")
 local Members = require("@/members")
+local D = require("@/decisions")
+local Events = require("@/events")
+local Conflicts = require("@/conflicts")
 local pass, reading = 0, false
 local s = app.slots
 
@@ -19,6 +22,8 @@ vise.on_tick(function()
             local state = s.world.state
             assert(s.sequence == 3 and state.counters.member == 6 and state.clock.carryMs == 0.25)
             assert(s.claims.member_6 == "patrol" and s.world.physicalBlocked)
+            assert(s.claims.member_1 == "event_0001" and state.conflictCursors.war.mode == "offscreen")
+            assert(state.pendingDecisions[HARBOR.id].trace.score == .866667)
             vise.log("RECOVER " .. state.worldRevision .. " " .. state.clock.worldTimeMs)
             vise.log("COLD recovered")
         else
@@ -39,13 +44,27 @@ vise.on_tick(function()
     elseif pass == 6 then
         assert(world:reconcileNext())
     elseif pass == 7 then
-        write()
+        world:advance(120,true)
+        assert(world:apply(D.command(world.state,HARBOR.id,"configure",
+            {policy=POLICY,catalog={routine_activity=ROUTINE}})))
     elseif pass == 8 then
+        assert(world:apply(D.command(world.state,HARBOR.id,"observe",{observations={
+            scheduleFit={source="schedule",value=.8,confidence=1,at=120000,expires=180000}}})))
+    elseif pass == 9 then
+        assert(D.pump(world,1)==1,s.status)
+    elseif pass == 10 then
+        assert(Events.pump(world,1)==1,s.status)
+    elseif pass == 11 then
+        assert(world:apply(Conflicts.command(world.state,"war","start",{profile=STANDARD,area=COURTYARD.id,
+            factions={HARBOR.id,"tideworks"},members={"member_3","member_4"}})))
+    elseif pass == 12 then
+        write()
+    elseif pass == 13 then
         assert(world:apply(Members.command(world.state, "claim", COURTYARD.id,
             {members = {"member_5", "member_6"}, claim = "patrol"})))
         world:advance(1, true)
         world:advance(0.00025, true)
-    elseif pass == 9 then
+    elseif pass == 14 then
         write()
         vise.log("COLD written")
     end

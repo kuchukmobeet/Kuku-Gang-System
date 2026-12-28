@@ -6,6 +6,7 @@ local Territories = require("@/territories")
 local Storage = require("@/storage")
 local Conflicts = require("@/conflicts")
 local Events = require("@/events")
+local Decisions = require("@/decisions")
 local Checkpoint = {version = 2}
 
 local fields = {"worldId", "worldRevision", "records", "retired", "owners", "mappings", "pending",
@@ -120,6 +121,7 @@ local function validate(state, support)
     for id, pending in pairs(state.pending) do assert(state.owners[id] and pending == true) end
     assert(not Profiles.validate(state))
     Events.validate(state)
+    Decisions.validate(state)
     for id, conflict in pairs(state.conflictCursors) do
         assert(id == conflict.id and Conflicts.valid(state, conflict))
     end
@@ -154,7 +156,7 @@ local function decode(bank, support)
         -- Schema 1 predates the five extension sections.
         local value = bank[key]
         if bank.schemaVersion == 1 and value == nil then value = {} end
-        assert(type(value) == "table" and (key ~= "pendingDecisions" or next(value) == nil))
+        assert(type(value) == "table")
         if key == "eventClaims" and next(value) == nil then value = Events.empty() end
         state[key] = copy(value, 1)
     end

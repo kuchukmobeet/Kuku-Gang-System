@@ -170,6 +170,13 @@ local function enqueue(tx, cmd, counters, support)
     tx.receipts[r.requestId] = table.freeze({request = r, graph = graph, status = "queued", siteRevision = site.revision})
 end
 
+function Events.fighting(state,member)
+    for _,c in pairs(state.conflictCursors) do
+        if c.mode~="resolved" and table.find(c.members,member) then return true end
+    end
+    return false
+end
+
 local function acquire(tx, event, preempt)
     local claims = tx.claims
     if claims.exclusive[event.key] and claims.exclusive[event.key] ~= preempt then return "exclusive-busy" end
@@ -177,7 +184,7 @@ local function acquire(tx, event, preempt)
         local row = tx.base.records[id]
         if not row or row.kind ~= "resident" or row.data.status ~= "eligible" or row.data.factionId ~= event.faction
             or row.data.homeTerritoryId ~= event.area then return "unavailable-member" end
-        if row.data.claim and row.data.claim ~= preempt then return "busy-member" end
+        if Events.fighting(tx.base,id) or row.data.claim and row.data.claim ~= preempt then return "busy-member" end
     end
     for _, key in ipairs(event.seats) do
         if claims.seats[key] and claims.seats[key] ~= preempt then return "seat-busy" end
@@ -234,7 +241,8 @@ local function admit(tx, id, counters, streams)
     else
         for member, entry in pairs(base.records) do
             if entry.kind == "resident" and entry.data.factionId == p.factionId and entry.data.homeTerritoryId == site.id
-                and entry.data.status == "eligible" and not entry.data.claim then table.insert(members, member) end
+                and entry.data.status == "eligible" and not entry.data.claim and not Events.fighting(base,member)
+                then table.insert(members, member) end
         end
         table.sort(members)
         while #members > needed do table.remove(members) end

@@ -6,6 +6,7 @@ local Profiles = require("@/profiles")
 local Members = require("@/members")
 local Conflicts = require("@/conflicts")
 local Events = require("@/events")
+local Decisions = require("@/decisions")
 local UI = {}
 UI.__index = UI
 
@@ -275,6 +276,10 @@ function UI:tick(seconds)
     if issue then self.host:report(issue) end
     local _, eventIssue = Events.pump(self.world, 2)
     if eventIssue then self.host:report(eventIssue) end
+    if self.host:playing() then
+        local _, problem = Decisions.pump(self.world, 1)
+        if problem then self.host:report(problem) end
+    end
     self.view = self.world.state
 end
 

@@ -75,6 +75,7 @@ local function start(base, cmd, streams)
     if not Conflicts.valid(base, c) then return nil, "invalid-participants" end
     for _, id in ipairs(c.members) do
         if base.records[id].data.status ~= "eligible" then return nil, "ineligible-member" end
+        if base.records[id].data.claim then return nil,"busy-member" end
     end
     streams.conflict = nextStream
     return c

@@ -14,6 +14,8 @@ export function cold({ root, demo, data, literal, check }) {
     cpSync(join(root, 'packages', 'kuku'), pkg, { recursive: true })
     appendFileSync(entry, '\nlocal HARBOR = ' + literal(data.originalFaction) + '\nlocal COURTYARD = ' +
       literal(data.originalTerritory) + '\nlocal PATCHES = ' + literal(data.patches) + '\n')
+    appendFileSync(entry, 'local POLICY = ' + literal(data.policy) + '\nlocal ROUTINE = ' +
+      literal(data.events.definition) + '\nlocal STANDARD = ' + literal(data.conflicts.conflictProfile) + '\n')
     appendFileSync(entry, readFileSync(join(root, 'tests', 'cold.luau'), 'utf8'))
     function boot(mode) {
       const run = spawnSync(demo, ['--watch', scripts], {
@@ -32,7 +34,15 @@ export function cold({ root, demo, data, literal, check }) {
     const b = json.kuku_world_1_B
     check('bank-a', 3, a.checkpointSeq)
     check('bank-b', 2, b.checkpointSeq)
-    check('world-revision', 5, a.worldRevision)
+    check('world-revision', b.worldRevision + 1, a.worldRevision)
+    for (const bank of [a, b]) {
+      check('decision', 0.866667, bank.pendingDecisions.custom_harbor.trace.score)
+      check('random', 1, bank.pendingDecisions.custom_harbor.selection.version)
+      check('conflict', 'offscreen', bank.conflictCursors.war.mode)
+      check('running', 'running', bank.eventClaims.instances.event_0001.state)
+      check('claims', 2, Object.keys(bank.eventClaims.seats).length)
+      check('accepted', 'accepted', bank.receipts.request_0001.status)
+    }
     check('count', 6, a.counters.member)
     const timings = Array.from(written.matchAll(/WRITE (\d+) ([\d.]+) (\d+) (\d+)/g), m => m.slice(1).map(Number))
     check('write-count', 3, timings.length)
