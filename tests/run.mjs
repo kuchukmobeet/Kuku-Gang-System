@@ -3,6 +3,7 @@ import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { extract, readParts, rejectionTests, revision } from './fixtures.mjs'
+import { cold } from './cold.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
@@ -17,7 +18,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'population', 'resident-reload', 'claims', 'logical', 'transfer', 'history', 'pinned', 'migration',
   'health', 'attribute-failure', 'behavior', 'member-menu', 'ambiguous', 'approved-variation', 'population-batch',
   'encoding', 'decoding', 'storage-limits', 'package-budget',
-  'banks', 'slot-switch', 'migration-copy', 'admission', 'claim-load']
+  'banks', 'slot-switch', 'migration-copy', 'admission', 'claim-load', 'slot-members', 'coalesced']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -142,6 +143,8 @@ try {
   const second = session(data, true)
   scenario = 'compare'
   for (const key of Object.keys(first)) check(key, true, first[key] === second[key])
+  scenario = 'restart'
+  cold({root, demo, data, literal, check})
   console.log('PASS identical snapshots, facts, streams, Harbor selection, courtyard and residents across two fresh VMs. ' + assertions + ' runner assertions.')
 } catch {
   console.error(JSON.stringify({ fixture, seed, scenario, expected: 'completed', observed: 'error', ...failure }))

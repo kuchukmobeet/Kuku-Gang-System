@@ -219,3 +219,41 @@ test("claim-load", function()
     equal("same-six", 6, s.world.state.counters.member)
     equal("no-physical", 0, #s.world:placeResidents(Territories.new(3), COURTYARD.boundary.center, 1))
 end)
+
+test("slot-members", function()
+    local store = memoryStore()
+    local s = Slots.new(store)
+    store.values.kuku_harbor_A = sampleBank
+    assert(s:open("harbor"))
+    equal("same-name", "Harbor", s.name)
+    local previous = s.world
+    local pending = order(previous, "release", newest)
+    assert(s:create("Harbor"))
+    equal("isolated-claims", nil, next(s.claims))
+    equal("distinct", "world_1", s.world.state.worldId)
+    equal("no-members", nil, s.world.state.counters.member)
+    reject(s.world, pending, "wrong-session")
+    assert(s:flush())
+    assert(s:open("harbor"))
+    equal("same-claims", "patrol", s.claims.member_5)
+    equal("same-clock", 2, s.world.state.clock.worldTimeMs)
+end)
+
+test("coalesced", function()
+    local store = memoryStore()
+    local s = Slots.new(store)
+    assert(s:create("Harbor"))
+    for i = 1, 7 do
+        s.world:advance(0.1, true)
+        s:tick()
+    end
+    equal("held", 0, store.writes)
+    s:tick()
+    equal("one", 1, store.writes)
+    for _ = 1, 120 do
+        s.world:advance(0.01, true)
+        s:tick()
+    end
+    equal("periodic", 2, store.writes)
+    equal("time", 1900, store.values.kuku_world_1_B.clock.worldTimeMs)
+end)
