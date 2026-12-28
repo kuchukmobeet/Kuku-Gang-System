@@ -1,5 +1,7 @@
 # VISE research for Kuku Gang System
 
+**Phase 9 update, 28 December 2026** — [Tracked ped creation and lifetime checks](tracked-peds.md) traces the request-specific API through VISE 1.2.0. The director findings below concern the older untracked path. The updated Windows runner files were verified on disk. Live registration and cleanup still require testing.
+
 ## Scope and evidence
 
 Use the following evidence when deciding whether to enable a feature.

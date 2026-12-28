@@ -44,3 +44,4 @@
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
 | 09.01, 09.04–09.08, 09.19 | 4361905, Windows Offline and installed scripts | Ownership guard and quarantine passed under fake evidence. The installed director has no proven correlation. 09.02–03 and 09.09–18 remain blocked. | [Live ledger and reproduction](../phase09.md) |
+| 09.04–09.08 follow-up | 850a2d0, clean Windows Offline, VISE 1.2.0 source and installed files | Tracked task correlation identified. Simulated reverse completion, cancellation, host loss and reuse passed. No live checks promoted. | [Protocol and outstanding gates](../tracked-peds.md) |
