@@ -7,6 +7,7 @@ local Members = require("@/members")
 local Conflicts = require("@/conflicts")
 local Events = require("@/events")
 local Decisions = require("@/decisions")
+local Workshop = require("@/workshop")
 local UI = {}
 UI.__index = UI
 
@@ -30,6 +31,7 @@ function UI:editFaction(id, initial)
     local source = Factions.find(self.view, id) or initial
     if not source or source.id ~= id then return false, "missing-faction" end
     self.draft = editable(source)
+    self.originalDraft = editable(source)
     self.base = Factions.command(self.view, "save", id)
     self.issue = nil
     return true
@@ -46,6 +48,7 @@ function UI:editTerritory(id, template)
     self.draft.id = id
     if not row then self.draft.revision = 1 end
     self.base = Territories.command(self.view, self.draft)
+    self.originalDraft = editable(self.draft)
     self.issue = nil
     return true
 end
@@ -95,8 +98,9 @@ function UI:territoryMenu(ui)
         for id, row in pairs(self.view.records) do
             if row.kind == "faction" and ui.button("Initial owner " .. id) then d.factionId = id end
         end
-        if ui.button("Save territory") then self:saveDraft()
-        elseif ui.button("Cancel territory") then self.draft, self.issue = nil, nil end
+        Workshop.territory(self,ui)
+        if ui.button("Save territory") then Workshop.cancel(self) self:saveDraft()
+        elseif ui.button("Cancel territory") then Workshop.cancel(self) self.draft, self.issue = nil, nil end
         return
     end
     for id, template in pairs(Territories.builtins) do
@@ -170,21 +174,24 @@ end
 function UI:factionMenu(ui)
     if self.issue then ui.text(self.issue) end
     if self.pendingDraft then ui.text("Saving draft") return end
+    if self.draft and self.base.action=="profile-save" then return Workshop.profile(self,ui) end
     if self.draft and self.base.action == "territory-save" then return self:territoryMenu(ui) end
     ui.text("Factions (in memory)")
     if self.draft then
         ui.text(self.draft.name)
         for _, model in ipairs(self.draft.models) do
-            ui.text(model.model .. " / " .. model.verification .. " / Offline only")
+            ui.text(model.model .. " / " .. (model.verification or "untested") .. " / Offline only")
             if ui.slider_float then
                 local value, changed = ui.slider_float("Weight " .. model.model, model.weight, 0, 100)
                 if changed then model.weight = value end
             end
         end
-        if ui.button("Save faction") then self:saveFaction()
+        if Workshop.faction(self,ui) and ui.button("Save faction") then self:saveFaction()
         elseif ui.button("Cancel edits") then self.draft, self.issue = nil, nil end
         return
     end
+    Workshop.menu(self,ui)
+    if self.draft or self.tab=="Inspector" or self.tab=="Automation" then return end
     for id, def in pairs(Factions.builtins) do
         ui.text(def.name .. " / Untested / Offline only")
         ui.text(def.description)
@@ -242,23 +249,28 @@ end
 
 function UI:tick(seconds)
     self.ticks += 1
+    Workshop.tick(self)
     if self.slots then
         local request = self.slotRequest
         if request then
             self.slotRequest = nil
+            Workshop.cancel(self)
             self.slots[request.action](self.slots, request.id)
             if self.slots.world and self.world ~= self.slots.world then
                 self.world = self.slots.world
                 self.view = self.world.state
                 self.appearance = Appearance.new(self.world, 0)
                 self.queue, self.pendingDraft, self.draft, self.base, self.issue = {}, nil, nil, nil, nil
+                self.policy,self.conflict,self.lastFailure,self.tab,self.replay,self.step=nil,nil,nil,nil,nil,nil
             end
             return
         end
         if self.slots.suspended then return end
         self.slots:tick()
     end
-    self.world:advance(seconds, self.host:playing())
+    local playing=self.host:playing()
+    if self.step and not self.host.api.isPlaying then playing,seconds=true,self.step end
+    self.step=nil
     for _ = 1, math.min(4, #self.queue) do
         local request = table.remove(self.queue, 1)
         local ok, reason = self.world:apply(request)
@@ -268,16 +280,24 @@ function UI:tick(seconds)
         elseif request.action == "member-patch" and not ok then
             self.issue = reason
         end
-        if not ok then self.host:report(reason) end
+        if not ok then self.lastFailure=reason self.host:report(reason) end
     end
+    self.world:advance(seconds,playing)
     local ok, reason = self.world:reconcileNext()
     if not ok then self.host:report(reason) end
     local _, issue = Conflicts.pump(self.world, 2)
     if issue then self.host:report(issue) end
     local _, eventIssue = Events.pump(self.world, 2)
     if eventIssue then self.host:report(eventIssue) end
-    if self.host:playing() then
-        local _, problem = Decisions.pump(self.world, 1)
+    if playing then
+        local before=self.world.state
+        local count, problem = Decisions.pump(self.world, 1)
+        if count>0 then
+            for id,d in pairs(before.pendingDecisions) do
+                local trace=self.world.state.pendingDecisions[id].trace
+                if trace and trace~=d.trace then self.replay={state=before,id=id,trace=trace} end
+            end
+        end
         if problem then self.host:report(problem) end
     end
     self.view = self.world.state

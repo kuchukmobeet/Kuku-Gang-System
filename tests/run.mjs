@@ -23,7 +23,9 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'builder', 'admit-pair', 'finish-pair', 'preemption', 'linked', 'children', 'queue-order', 'failure-retry',
   'final-seat', 'physical-confirm', 'utility', 'knowledge', 'policy-harbor', 'policy-finish', 'feedback',
   'preferences', 'rotation', 'autonomous', 'choice-reload',
-  'ownership', 'quarantine']
+  'ownership', 'quarantine',
+  'samples', 'editor-start', 'editor-preview', 'editor-roster', 'editor-restore', 'editor-events', 'editor-result',
+  'editor-geometry', 'editor-invalid', 'editor-profiles', 'editor-offline', 'editor-reload', 'editor-conflict', 'editor-create']
 const read = file => readFileSync(file, 'utf8')
 let fixture = 'unread'
 let scenario = 'fixtures'
@@ -84,7 +86,7 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05', 'phase06', 'phase07', 'phase08', 'phase09'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
+      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05', 'phase06', 'phase07', 'phase08', 'phase09', 'phase10'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
       appendFileSync(entry, '\nlocal POLICY = ' + literal(data.policy) + '\n')
       appendFileSync(entry, '\nlocal ROUTINE = ' + literal(data.events) + '\n')
       appendFileSync(entry, '\nlocal STANDARD = ' + literal(data.conflicts.conflictProfile) + '\n')

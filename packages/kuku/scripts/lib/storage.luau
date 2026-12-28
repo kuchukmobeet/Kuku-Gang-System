@@ -20,6 +20,15 @@ local function quoted(s, limit)
     return bytes
 end
 
+-- Repeated record field names dominate validation on populated worlds.
+local keyCosts, cached = {},0
+local function keyCost(k)
+    if keyCosts[k] then return keyCosts[k] end
+    local size, issue = quoted(k,128)
+    if size and cached < 512 then keyCosts[k]=size cached+=1 end
+    return size,issue
+end
+
 function Storage.measure(root)
     local nodes, deepest = 0, 0
     local function visit(value, depth)
@@ -44,7 +53,7 @@ function Storage.measure(root)
             if type(k) == "string" then
                 if array == true then return nil, "mixed-keys" end
                 array = false
-                local cost, issue = quoted(k, 128)
+                local cost, issue = keyCost(k)
                 if not cost then return nil, issue end
                 size += cost + 1
             elseif type(k) == "number" and k >= 1 and k % 1 == 0 then

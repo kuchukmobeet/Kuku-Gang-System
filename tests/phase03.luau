@@ -440,8 +440,8 @@ test("territory-draft", function()
     fake.menu()
     equal("draft", "tideworks_quay_1", controller.draft.id)
     fake.api.ui.button = function(label) return label == "Initial owner " .. FACTION or label == "Save territory" end
-    fake.api.ui.slider_float = function() return 5, true end
-    fake.api.ui.slider_int = function() return 3, true end
+    fake.api.ui.slider_float = function(label) return 5, label=="Radius" end
+    fake.api.ui.slider_int = function(label) return 3, label=="Target" end
     fake.menu()
     equal("warning", true, lines["Insufficient anchor capacity"])
     equal("overlap", true, lines["Activation overlaps " .. AREA])
@@ -450,7 +450,7 @@ test("territory-draft", function()
     equal("validation", "invalid-waypoint", controller.issue)
     equal("unchanged", true, w.state == before)
     equal("kept", 5, controller.draft.boundary.radius)
-    fake.api.ui.slider_float = function() return 20, true end
+    fake.api.ui.slider_float = function(label) return 20, label=="Radius" end
     fake.menu()
     fake.tick(0)
     equal("saved", nil, controller.draft)
