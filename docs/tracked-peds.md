@@ -1,6 +1,6 @@
 # Phase 9 · Proving who created a ped
 
-**Decision on 28 December 2026** — use VISE's tracked ped request for the first binding. Keep autonomous creation, preview and mutation disabled until live verification. The original director can select a bystander before calling our code. Its local request number cannot be used with the new result API.
+**Decision on 28 December 2026** — use a VISE tracked request for the initial binding. [Story mode tests](phase09.md#tracked-creation-in-story-mode) confirmed creation and immediate cleanup for one NPC and two identical models. Keep autonomous creation, preview and mutation disabled until lifetime identity and cleanup across VM loss are proven. The original director can select a bystander before calling our code. Its local request number cannot be used with the new result API.
 
 ## Host evidence
 
@@ -45,8 +45,10 @@ Run `node tests/run.mjs`. The harness loads [the experimental adapter](../experi
 
 ### Controlled ownership check
 
-The [live ledger](phase09.md) records the host and model checks. [The one-shot diagnostic](../experiments/live_ownership.luau) is disarmed in source. Run it only in a disposable story-mode session with a known player on foot, a verified model and live ground and navigation results. Arm only a temporary copy for one request. Record the terminal line and remove the copy immediately after the run. A fresh script load resets its local state.
+The [live ledger](phase09.md#tracked-creation-in-story-mode) records the host and model checks. [The one-shot diagnostic](../experiments/live_ownership.luau) is disarmed in source. Use a disposable story-mode session with a known player on foot, a verified model and live ground and navigation results. Set `armed` to true only in a temporary copy. Leave `pair` false for one subject. For a separate paired run, set both flags true in a fresh copy. Remove each copy immediately after its terminal log line. Reloading starts a fresh test.
 
-The diagnostic reads the result again within the completion tick, checks both player and subject, and permits one delete only after positive script ownership and matching model. It never claims ambient peds. Check the request release, model release call and five consecutive negative existence checks with the player still present. A failed check leaves the subject untouched. End the test session if the result or cleanup remains uncertain. No fallback search or second submission is allowed.
+The diagnostic reads each result again within the first ready tick, checks both player and subject, and permits one delete per confirmed ped after positive script ownership and matching model. In pair mode it requires two targets at least four units apart, submits both in one tick and polls the second ID first. Position is an additional rejection check only. It rejects duplicate IDs, duplicate handles and a horizontal error above 1.5 units or vertical error above two units. It checks all newly ready results before issuing any delete in that tick. A delayed result cannot cause a second delete for the first subject.
 
-Before enabling autonomous use, test a same-model pair, cancellation, a lost callback, world change, retirement and reload with a known cleanup path. Keep 09.17–18 open until the live ledger returns to baseline and continuity is verified.
+Check each request release, the shared model release call and five consecutive negative existence checks with the original player still present. End the test session if a result or cleanup remains uncertain. Never search for substitute peds or automatically retry an uncertain dispatch.
+
+Before enabling autonomous use, establish a lifetime check independent of the cached result. Verify cancellation, callback loss, world change, retirement and reload with a known cleanup path. Keep 09.17–18 open until the live ledger returns to baseline across these cases and continuity is verified.

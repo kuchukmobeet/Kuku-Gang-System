@@ -1,6 +1,6 @@
 # VISE research for Kuku Gang System
 
-**Phase 9 update, 28 December 2026** — [Tracked ped creation and lifetime checks](tracked-peds.md) traces the request-specific API through VISE 1.2.0. The director findings below concern the older untracked path. The updated Windows runner files were verified on disk. Live registration and cleanup still require testing.
+**Phase 9 update, 28 December 2026** — VISE 1.2.0 on build 1.0.2.1 returned exact, script-owned handles for a single NPC and a same-model pair in story mode. All three passed guarded deletion and absence checks. The older director findings below concern the untracked path. See [live measurements](phase09.md#tracked-creation-in-story-mode) and [remaining lifetime and reload requirements](tracked-peds.md#remaining-gaps).
 
 ## Scope and evidence
 

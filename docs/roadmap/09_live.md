@@ -12,7 +12,7 @@
 
 - [x] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
 - [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
-- [ ] **09.03** Verify a model can stream and release without spawning. Capture explicit rejection, missing capability and timeout separately.
+- [x] **09.03** Verify a model can stream and release without spawning. Capture explicit rejection, missing capability and timeout separately.
 - [x] **09.04** Inspect the actual creation path for a definitive handle or correlated completion token before any mutation. Document where correlation is established.
 - [x] **09.05** Test ambient same-model arrivals, missing player ID, handle reuse, duplicate callbacks and stale generations with a fake adapter first.
 - [x] **09.06** Keep autonomous creation and live preview disabled if correlation is unproven. The retained stream probe cannot certify ownership.
@@ -46,3 +46,4 @@
 | 09.01, 09.04–09.08, 09.19 | 4361905, Windows Offline and installed scripts | Ownership guard and quarantine passed under fake evidence. The installed director has no proven correlation. 09.02–03 and 09.09–18 remain blocked. | [Live ledger and reproduction](../phase09.md) |
 | 09.04–09.08 follow-up | 850a2d0, clean Windows Offline, VISE 1.2.0 source and installed files | Tracked task correlation identified. Simulated reverse completion, cancellation, host loss and reuse passed. No live checks promoted. | [Protocol and outstanding gates](../tracked-peds.md) |
 | 09.02–03, 09.04–08 | 2026-12-28, Vodka Normal and VISE 1.2.0, target 1.0.2.1 | All ten names resolved in story mode. Exact ground and navigation queries succeeded. The original skater model failed validation. Offline tests exercised guard and streaming failures in two VMs. | [Session ledger](../phase09.md) and [ownership check](../tracked-peds.md#controlled-ownership-check) |
+| 09.02–03, 09.04–08, 09.17 | bab8d15 and 69be1cd, Vodka Normal, VISE 1.2.0, build 1.0.2.1 | Live no-spawn streaming and release passed. Single and same-model pair ownership and immediate cleanup passed. Pause transition, lifetime reuse, cancellation and reload remain open. | [Live results and offline failure cases](../phase09.md#tracked-creation-in-story-mode) |

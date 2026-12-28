@@ -1,6 +1,6 @@
 # Phase 9 · Live readiness
 
-The [tracked ped investigation](tracked-peds.md) supersedes the earlier director-only assessment for VISE 1.2.0. Its core can return an exact created handle. Kuku still requires independent lifetime evidence and verified late-arrival cleanup before live writes.
+**Live result** — A [tracked request](tracked-peds.md) identified its new NPC in story mode. A second test distinguished two NPCs of the same model. The package still blocks autonomous spawning and writes across ticks pending lifetime and reload tests.
 
 ## Test ledger
 
@@ -12,8 +12,30 @@ The [tracked ped investigation](tracked-peds.md) supersedes the earlier director
 | 2026-12-28 | VISE 1.2.0 Windows runner, target 1.0.2.1 | Installed files and upstream bfa75e3 | No game session | Tracked creation API | Core, Luau and request names verified on disk. Previous runtime observations do not transfer. |
 | 2026-12-28 | Vodka Continued 1.1.2 Normal, VISE 1.2.0 | 1.0.2.1, KukuTracked v1 and Kuku09 v1 | Story mode, (−2555.70, −5936.91, 3.39) | Host, position, ground, navigation, model validation | 6,829 native handlers verified, 10/10 probe names resolved. Two samples returned exact ground Z 2.35848 and 2.35884, navigation ready and clock unpaused. Skater hash `0x4BEC7AD8E68C98D3` rejected before streaming. |
 | 2026-12-28 | VISE Offline Luau 0.1.0 | Kuku 850a2d0 | Harbor fixture | Tracked requests and read-only probe | 1,654 assertions per VM, 485 runner checks. Test transport and simulated lifetime only. |
+| 2026-12-28 | Vodka Continued 1.1.2 Normal, VISE 1.2.0 | 1.0.2.1, no Kuku scripts running | Manual save load | Startup | Crash before testing. The stack included native_input.dll. Causality was not established. |
+| 2026-12-28 | Same host, native_input.dll excluded at startup | 1.0.2.1, KukuTracked v1, KukuModels v1, Kuku09 v2, KukuPause v1/v2 | Story mode autosave, (−2558.78, −5932.23, 3.40) | Position, terrain, clock and streaming | 10/10 names. Exact ground Z 2.37232 twice, navmesh ready. Model validated, streamed and released. Pause transition unverified. |
+| 2026-12-28 | Same story session | 1.0.2.1, KukuOwner single bab8d15 and pair 69be1cd | Targets below | Tracked creation and normal cleanup | Three requests, three positive owner checks, three deletes, zero request slots left held by the tests. |
+| 2026-12-28 | Windows VISE Offline Luau 0.1.0 | Kuku 69be1cd | Synthetic fixtures | Guard regression | 1,734 assertions per VM and 493 runner checks. Includes staggered results, swapped locations, duplicate IDs and duplicate handles. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
+
+## Tracked creation in story mode
+
+The manual save attempt crashed before the probes loaded. On the retry the game loaded its autosave. All results below come from that retry with the Normal renderer. The input DLL and next-launch Native setting were restored and all temporary scripts removed after testing. The test did not enable any shipped Kuku writes.
+
+**Streaming (09.03).** The VISE catalog model `a_m_m_aa_touristhigh_mixed_mixed_high_00` (`0xFD8BE3600D59CC8B`) passed both model and ped checks. It was initially unloaded. The no-spawn check requested it, observed it loaded and called the release native successfully. A later read before the pair found it unloaded again. This does not establish an eviction time. The earlier skater rejection happened before any request. Missing request capability and a ten-second timeout were reproduced only in the offline harness, with distinct results and one release after timeout.
+
+| Request | Target X, Y, Z | Result | Cleanup |
+| --- | --- | --- | --- |
+| 1, single | −2558.16, −5935.67, 2.64 | State 2, matching model and owner | Released, deleted, absent for five ticks |
+| 2, pair | −2558.16, −5935.67, 2.64 | Read second, horizontal error 0.000, Z difference +1.000 | Released, deleted, absent for five ticks |
+| 3, pair | −2555.33, −5931.62, 2.72 | Read first, horizontal error 0.000, Z difference +1.000 | Released, deleted, absent for five ticks |
+
+Each ready request returned a stable 16-byte result on repeated reads within its completion tick. All three existed, were peds, differed from the player, passed the on-foot check and reported positive script ownership. The pair had distinct handles. Reverse polling tests lookup by ID. The actual order in which the engine completed the tasks is unknown. The vertical offset was observed at creation. Ground settling was not measured.
+
+The probes deleted only those three confirmed subjects and issued no write against an unconfirmed subject. Each model release call succeeded. Both retirement checks required the original player to remain present. No long-lived binding, appearance change, cancelled creation, script reload or world transition was tested live.
+
+**Pause (09.02).** During play the game timer advanced while both `CLOCK::_IS_CLOCK_PAUSED` and `MISC::_GET_PAUSE_STATE_FLAGS` returned false. The menu did not open in this input configuration. Repeat with working pause input and record the visible pause and resume transitions alongside [the observer](../experiments/pause_observe.luau). Never infer active gameplay solely from the clock flag.
 
 ## Reproduction and next checks
 
