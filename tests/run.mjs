@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { extract, readParts, rejectionTests, revision } from './fixtures.mjs'
 import { cold } from './cold.mjs'
+import { soak } from './soak.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
@@ -25,8 +26,27 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'preferences', 'rotation', 'autonomous', 'choice-reload',
   'ownership', 'quarantine',
   'samples', 'editor-start', 'editor-preview', 'editor-roster', 'editor-restore', 'editor-events', 'editor-result',
-  'editor-geometry', 'editor-invalid', 'editor-profiles', 'editor-offline', 'editor-reload', 'editor-conflict', 'editor-create']
+  'editor-geometry', 'editor-invalid', 'editor-profiles', 'editor-offline', 'editor-reload', 'editor-conflict', 'editor-create',
+  'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
+  'corrupt-active', 'corrupt-policy']
 const read = file => readFileSync(file, 'utf8')
+function reviewPackage() {
+  const dir = join(root, 'packages', 'kuku')
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+  for (const entry of files) {
+    const file = join(entry.parentPath, entry.name)
+    const name = file.slice(dir.length + 1).replaceAll('\\', '/')
+    if (entry.isDirectory()) {
+      check('package-directory', true, ['scripts', 'scripts/lib'].includes(name))
+      continue
+    }
+    check('source-only', true, entry.isFile() && /^(vise\.mod\.json|scripts\/main\.luau|scripts\/lib\/[a-z]+\.luau)$/.test(name))
+    const text = read(file)
+    check('private-paths', false, /[A-Za-z]:[\\/]|\/Users\/|\/home\/|\.ssh[\\/]/i.test(text))
+    check('credentials', false, /github_pat_|gh[pousr]_[a-z0-9]{20,}|BEGIN [A-Z ]*PRIVATE KEY|bearer\s+[a-z0-9._-]{20,}/i.test(text))
+    check('entity-dispatch', false, /vise\.native|_CREATE_PED|spawn_async/.test(text))
+  }
+}
 let fixture = 'unread'
 let scenario = 'fixtures'
 let failure
@@ -86,7 +106,7 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05', 'phase06', 'phase07', 'phase08', 'phase09', 'phase10'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
+      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05', 'phase06', 'phase07', 'phase08', 'phase09', 'phase10', 'phase11'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
       appendFileSync(entry, '\nlocal POLICY = ' + literal(data.policy) + '\n')
       appendFileSync(entry, '\nlocal ROUTINE = ' + literal(data.events) + '\n')
       appendFileSync(entry, '\nlocal STANDARD = ' + literal(data.conflicts.conflictProfile) + '\n')
@@ -120,6 +140,9 @@ function session(data, instrument) {
     }
     const done = lines.filter(line => /^DONE \d+$/.test(line))
     check('complete-suite', 1, done.length)
+    const scale = lines.find(line => /^SCALE \d+ \d+ \d+$/.test(line))
+    check('scale-metrics', true, Boolean(scale))
+    console.log('PASS extra faction/site pairs, nodes and estimated bytes before node limit ' + scale.slice(6))
     check('host-errors', 0, hostErrors)
     const traces = {}
     for (const key of ['snapshot', 'facts', 'streams', 'harbor', 'courtyard', 'residents']) {
@@ -145,6 +168,7 @@ try {
   scenario = 'sdk'
   check('demo-present-set-VISE_SDK', true, existsSync(demo))
   scenario = 'smoke'
+  reviewPackage()
   session(data, false)
   console.log('PASS unmodified VISE package')
   scenario = 'first-load'
@@ -155,6 +179,8 @@ try {
   for (const key of Object.keys(first)) check(key, true, first[key] === second[key])
   scenario = 'restart'
   cold({root, demo, data, literal, check})
+  scenario = 'soak'
+  soak({root, demo, check})
   console.log('PASS identical snapshots, facts, streams, Harbor selection, courtyard and residents across two fresh VMs. ' + assertions + ' runner assertions.')
 } catch {
   console.error(JSON.stringify({ fixture, seed, scenario, expected: 'completed', observed: 'error', ...failure }))

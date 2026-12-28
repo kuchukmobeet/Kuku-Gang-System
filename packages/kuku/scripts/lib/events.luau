@@ -10,10 +10,33 @@ function Events.empty()
         effects = table.freeze({}), physical = table.freeze({})})
 end
 
-function Events.validate(state)
+local function validateGraph(graph,request,support)
+    assert(graph.id==request.definitionId and graph.revision==request.definitionRevision
+        and Records.list(graph.steps) and #graph.steps>0 and #graph.steps<=24)
+    local used={}
+    for id,step in pairs(graph.components) do
+        assert(id==step.id and Graph.registry[step.type].revision==step.revision)
+        if step.capability then assert(support and support[step.capability]) end
+    end
+    for _,id in ipairs(graph.steps) do
+        assert(graph.components[id] and not used[id])
+        used[id]=true
+    end
+    assert(graph.components[graph.steps[#graph.steps]].type=="completion")
+end
+
+function Events.validate(state,support)
     local claims = state.eventClaims
+    local states={starting=true,running=true,completing=true,suspended=true}
+    local terminal={completed=true,cancelled=true,failed=true}
     for id, e in pairs(claims.instances) do
-        assert(id == e.id and state.receipts[e.requestId].instanceId == id and state.records[e.area])
+        local row=state.receipts[e.requestId]
+        assert(id == e.id and row.instanceId == id and row.status=="accepted" and state.records[e.area])
+        assert(Records.integer(e.index) and e.graph.steps[e.index] and Records.integer(e.generation)
+            and Records.integer(e.cursor) and e.cursor<=state.clock.worldTimeMs
+            and Records.integer(e.elapsedMs) and Records.integer(e.durationMs) and e.durationMs>0)
+        assert((e.terminal and terminal[e.state] and row.settled) or (not e.terminal and states[e.state] and not row.settled))
+        validateGraph(e.graph,row.request,support)
         if e.conflictId then assert(state.conflictCursors[e.conflictId].eventId == id) end
         if not e.terminal and e.state ~= "suspended" then
             assert(state.commitments[id] and claims.exclusive[e.key] == id)
@@ -22,11 +45,23 @@ function Events.validate(state)
         end
     end
     for id in pairs(state.commitments) do assert(claims.instances[id] and not claims.instances[id].terminal) end
-    for seat, id in pairs(claims.seats) do assert(table.find(claims.instances[id].seats, seat)) end
+    for seat, id in pairs(claims.seats) do assert(state.commitments[id] and table.find(claims.instances[id].seats, seat)) end
+    for key,id in pairs(claims.exclusive) do assert(state.commitments[id].key==key and claims.instances[id].key==key) end
+    local retired,total,count=state.counters.retiredRequest or 0,state.counters.request or 0,0
     for id, row in pairs(state.receipts) do
         assert(id == row.request.requestId and row.request.worldId == state.worldId)
-        if row.status == "accepted" then assert(claims.instances[row.instanceId]) end
+        local n=row.request.requestSeq
+        assert(Records.integer(n) and retired<n and n<=total and id==string.format("request_%04d",n))
+        if row.status == "accepted" then assert(claims.instances[row.instanceId].requestId==id)
+        elseif row.status=="rejected" then assert(row.settled and not row.instanceId)
+        else
+            assert(row.status=="queued" or (row.status=="deferred" and Records.integer(row.retryMs)))
+            assert(not row.instanceId and not row.settled and state.records[row.request.parameters.territoryId])
+            validateGraph(row.graph,row.request,support)
+        end
+        count+=1
     end
+    assert(count==total-retired)
 end
 
 local function sequence(prefix, n)

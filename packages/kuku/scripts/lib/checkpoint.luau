@@ -120,7 +120,7 @@ local function validate(state, support)
     end
     for id, pending in pairs(state.pending) do assert(state.owners[id] and pending == true) end
     assert(not Profiles.validate(state))
-    Events.validate(state)
+    Events.validate(state,support)
     Decisions.validate(state)
     for id, conflict in pairs(state.conflictCursors) do
         assert(id == conflict.id and Conflicts.valid(state, conflict))
