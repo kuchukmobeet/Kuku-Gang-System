@@ -45,3 +45,4 @@
 | --- | --- | --- | --- |
 | 09.01, 09.04–09.08, 09.19 | 4361905, Windows Offline and installed scripts | Ownership guard and quarantine passed under fake evidence. The installed director has no proven correlation. 09.02–03 and 09.09–18 remain blocked. | [Live ledger and reproduction](../phase09.md) |
 | 09.04–09.08 follow-up | 850a2d0, clean Windows Offline, VISE 1.2.0 source and installed files | Tracked task correlation identified. Simulated reverse completion, cancellation, host loss and reuse passed. No live checks promoted. | [Protocol and outstanding gates](../tracked-peds.md) |
+| 09.02–03, 09.04–08 | 2026-12-28, Vodka Normal and VISE 1.2.0, target 1.0.2.1 | All ten names resolved in story mode. Exact ground and navigation queries succeeded. The original skater model failed validation. Offline tests exercised guard and streaming failures in two VMs. | [Session ledger](../phase09.md) and [ownership check](../tracked-peds.md#controlled-ownership-check) |

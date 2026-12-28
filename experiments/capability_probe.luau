@@ -1,9 +1,9 @@
 -- Temporary story-mode probe. No entity creation, movement, mutation or save API.
 local Nav = require("world_nav")
-local model = "0x4BEC7AD8E68C98D3" -- a_m_y_skater_01 in installed director
+local model = "0xFD8BE3600D59CC8B" -- VISE 1.2.0 catalog, a_m_m_aa_touristhigh_mixed_mixed_high_00
 local native = vise.native.call
 local elapsed, started, held, done, samples = 0,nil,false,false,0
-local function log(text) vise.log("[Kuku09 v1] " .. text) end
+local function log(text) vise.log("[Kuku09 v2] " .. text) end
 local function finish(reason)
     if held then
         local ok = pcall(native,"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",model)
@@ -22,7 +22,8 @@ vise.on_tick(function(dt)
     if started then
         local ok,loaded=pcall(native,"STREAMING::HAS_MODEL_LOADED","u64->b",model)
         if not ok then finish("poll unavailable")
-        elseif loaded then finish("loaded")
+        elseif loaded==true then finish("loaded")
+        elseif loaded~=false then finish("poll unknown")
         elseif elapsed-started>=10 then finish("timeout") end
         return
     end
@@ -41,7 +42,11 @@ vise.on_tick(function(dt)
     if samples<2 then return end
     local known,valid=pcall(native,"STREAMING::IS_MODEL_VALID","u64->b",model)
     if not known then finish("validation unavailable") return end
-    if not valid then finish("invalid model") return end
+    if valid==false then finish("invalid model") return end
+    if valid~=true then finish("validation unknown") return end
+    local checked,ped=pcall(native,"STREAMING::IS_MODEL_A_PED","u64->b",model)
+    if not checked or ped~=true then finish("unverified ped model") return end
+    log("requesting "..model)
     local issued=pcall(native,"STREAMING::REQUEST_MODEL","u64->",model)
     if not issued then finish("request unavailable") return end
     started,held=elapsed,true

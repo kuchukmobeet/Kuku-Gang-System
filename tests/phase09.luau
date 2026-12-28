@@ -247,6 +247,94 @@ test("tracked-host-loss",function()
     end
 end)
 
+-- Drive the same isolated probe callbacks that run in a live VISE session.
+local function probeFixture(mode)
+    local n=harness(populated())
+    local f={native=n,deleted=0,freed=0,submitted=0,streams=0,logs={}}
+    f.on_tick=function(fn) f.tick=fn end
+    f.on_unload=function(fn) f.unload=fn end
+    f.log=function(s) table.insert(f.logs,s) end
+    local polls,hash=0,nil
+    function n.call(key,sig,h,...)
+        if key=="PLAYER::PLAYER_PED_ID" then return player end
+        if key=="ENTITY::DOES_ENTITY_EXIST" then return h==player or f.deleted==0 end
+        if key=="PED::IS_PED_A_PLAYER" then return h==player end
+        if key=="ENTITY::GET_ENTITY_COORDS" then return 10,20,4 end
+        if key=="ENTITY::GET_ENTITY_HEADING" then return 0 end
+        if key=="MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD" then
+            local _,_,out=...
+            buffer.writef32(out,0,3)
+            return true
+        end
+        if key=="PATH::IS_NAVMESH_LOADED_IN_AREA" or key=="ENTITY::IS_ENTITY_A_PED" then return true end
+        if key=="PED::GET_CLOSEST_PED" then return mode=="occupied" end
+        if key=="PATH::IS_POINT_ON_ROAD" or key=="CLOCK::_IS_CLOCK_PAUSED"
+            or key=="PED::IS_PED_IN_ANY_VEHICLE" or key=="ENTITY::IS_ENTITY_DEAD" then return false end
+        if key=="STREAMING::IS_MODEL_VALID" then return mode~="invalid" end
+        if key=="STREAMING::IS_MODEL_A_PED" then return true end
+        if key=="STREAMING::REQUEST_MODEL" then
+            if mode=="missing" then error("unavailable") end
+            hash=h
+            return
+        end
+        if key=="STREAMING::HAS_MODEL_LOADED" then return mode~="timeout" end
+        if key=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then f.streams+=1 return end
+        if key=="VISE::_CREATE_PED_TRACKED" then f.submitted+=1 return 7 end
+        if key=="VISE::_CREATE_RESULT" then
+            polls+=1
+            if polls==1 or (mode=="late" and polls<50) then return 1,nil end
+            if mode=="player" then return 2,player end
+            if mode=="changed" and polls>2 then return 2,b end
+            return 2,a
+        end
+        if key=="VISE::_CREATE_RELEASE" then f.freed+=1 return h==7 end
+        if key=="ENTITY::GET_ENTITY_MODEL" then return if mode=="mismatch" then "other" else hash end
+        if key=="ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT" then
+            return mode~="unowned" and (mode~="lost" or polls<4)
+        end
+        if key=="PED::DELETE_PED" then
+            f.deleted+=1
+            f.target=buffer.readstring(h,0,16)
+            return
+        end
+        error("unexpected "..key)
+    end
+    return f
+end
+
+test("live-probe-guard",function()
+    local off=probeFixture("ok")
+    runOwnershipProbe(off,false)
+    equal("disarmed",nil,off.tick)
+    for _,mode in ipairs({"ok","occupied","unowned","lost","player","changed","mismatch","late"}) do
+        local f=probeFixture(mode)
+        runOwnershipProbe(f,true)
+        for _=1,100 do f.tick(0.25) end
+        f.unload("reload")
+        local issued=if mode=="occupied" then 0 else 1
+        equal(mode.."-submitted",issued,f.submitted)
+        equal(mode.."-freed",issued,f.freed)
+        equal(mode.."-models",issued,f.streams)
+        equal(mode.."-deletes",if mode=="ok" then 1 else 0,f.deleted)
+        if mode=="ok" then
+            equal("only-confirmed",a,f.target)
+            equal("absent",true,string.find(f.logs[#f.logs],"confirmed absent",1,true)~=nil)
+        end
+    end
+end)
+
+test("stream-probe",function()
+    for mode,expected in pairs({ok="loaded",invalid="invalid model",missing="request unavailable",timeout="timeout"}) do
+        local f=probeFixture(mode)
+        runStreamProbe(f,function() return {player_coords=function() return true,10,20,4 end} end)
+        for _=1,100 do f.tick(0.25) end
+        f.unload("reload")
+        equal(mode.."-result","[Kuku09 v2] "..expected,f.logs[#f.logs])
+        equal(mode.."-released",if mode=="ok" or mode=="timeout" then 1 else 0,f.streams)
+        equal(mode.."-no-spawn",0,f.submitted)
+    end
+end)
+
 test("tracked-probe",function()
     local w=populated()
     local function checkProbe(n,expected)
