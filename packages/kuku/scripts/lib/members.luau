@@ -240,6 +240,7 @@ function Members.plan(base, cmd, nextState, counters, streams)
             if not Catalog.id(cmd.claim) or data.claim then return nil, "claim-conflict" end
             data.claim = cmd.claim
         elseif cmd.action == "release" then
+            if base.eventClaims.instances[cmd.claim] then return nil, "event-owned" end
             if not data.claim or data.claim ~= cmd.claim then return nil, "wrong-claim" end
             data.claim = nil
         elseif data.claim then return nil, "reserved"

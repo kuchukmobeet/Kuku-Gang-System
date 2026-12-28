@@ -6,6 +6,7 @@ local Profiles = require("@/profiles")
 local Members = require("@/members")
 local Attributes = require("@/attributes")
 local Conflicts = require("@/conflicts")
+local Events = require("@/events")
 local World = {}
 World.__index = World
 
@@ -18,6 +19,8 @@ function World.new(id, seed, report, support)
             streams = Sources.streams(seed), owners = table.freeze({}),
             mappings = table.freeze({}), pending = table.freeze({}),
             conflictCursors = table.freeze({}),
+            receipts = table.freeze({}), commitments = table.freeze({}),
+            eventClaims = Events.empty(),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
         support = support or {}, report = report, subscribers = {}, publishing = false, blocked = {},
@@ -71,9 +74,17 @@ local function stage(base, command, support, evidence)
         if changes ~= nil then return nil, "mixed-command" end
         local reason
         local action = command.action
-        if action == "conflict" then
+        if action == "event" then
+            changes, reason = Events.plan(base, command, nextState, counters, streams, support)
+        elseif action == "conflict" then
             if (command.op == "observe" or command.op == "bound") and not evidence then return nil, "unverified-binding" end
             changes, reason = Conflicts.plan(base, command, nextState, counters, streams)
+            local c = nextState.conflictCursors[command.id]
+            if changes and c.eventId and c.mode == "resolved" then
+                local released, issue = Events.closeConflict(base, nextState, c)
+                if not released then return nil, issue end
+                for _, edit in ipairs(released) do table.insert(changes,edit) end
+            end
         elseif action == "record-health" and evidence then
             if base.records[evidence.row.id] ~= evidence.row then return nil, "stale-record" end
             local data = table.clone(evidence.row.data)
@@ -96,7 +107,7 @@ local function stage(base, command, support, evidence)
         if not changes then return nil, reason end
     end
     if not Records.list(changes) or (#changes == 0 and command.action ~= "reconcile"
-        and command.action ~= "conflict") then return nil, "empty-update" end
+        and command.action ~= "conflict" and command.action ~= "event") then return nil, "empty-update" end
     local facts, seen = {}, {}
     for index, edit in ipairs(changes) do
         if type(edit) ~= "table" or not Records.id(edit.kind) or #edit.kind > 60
@@ -157,7 +168,10 @@ local function stage(base, command, support, evidence)
         end
     end
     nextState.records = table.freeze(rows)
-    if command.action == "conflict" then
+    if command.action == "event" then
+        table.insert(facts, table.freeze({worldId = base.worldId, worldRevision = nextState.worldRevision,
+            index = #facts + 1, id = command.id, operation = command.op}))
+    elseif command.action == "conflict" then
         local c = nextState.conflictCursors[command.id]
         table.insert(facts, table.freeze({worldId = base.worldId, worldRevision = nextState.worldRevision,
             id = c.id, index = #facts + 1, revision = c.revision, mode = c.mode, phase = c.phase}))
