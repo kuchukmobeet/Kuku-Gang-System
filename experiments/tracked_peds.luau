@@ -1,0 +1,178 @@
+-- Phase 9 contract experiment. Loaded only by the offline harness.
+-- No native dispatch on import. Do not install as a loose game script.
+local Ownership = require("@/ownership")
+local Tracked = {}
+Tracked.__index = Tracked
+
+local create = "VISE::_CREATE_PED_TRACKED"
+local result = "VISE::_CREATE_RESULT"
+local release = "VISE::_CREATE_RELEASE"
+local required = {
+    [create] = "0x5649534554525031",
+    [result] = "0x5649534554525231",
+    [release] = "0x5649534554525831",
+    ["PLAYER::PLAYER_PED_ID"] = true,
+    ["ENTITY::DOES_ENTITY_EXIST"] = true,
+    ["ENTITY::IS_ENTITY_A_PED"] = true,
+    ["PED::IS_PED_A_PLAYER"] = true,
+    ["ENTITY::GET_ENTITY_MODEL"] = true,
+    ["ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT"] = true,
+    ["STREAMING::HAS_MODEL_LOADED"] = true,
+}
+local function hash(value)
+    return type(value)=="string" and #value==18 and value:match("^0x%x+$") and value~="0x0000000000000000"
+end
+
+function Tracked.available(native)
+    if not native or type(native.call)~="function" or type(native.handle_valid)~="function" then return false end
+    local ok,ready=pcall(native.available)
+    if not ok or ready~=true then return false end
+    for name,expected in pairs(required) do
+        local found,id=pcall(native.resolve,name)
+        if not found or not hash(id) or (expected~=true and id~=expected) then return false,name end
+    end
+    return true
+end
+
+-- modelHash and lifetime must come from independently verified providers.
+-- In particular, a cached result, a ticket ID or a model match is no lifetime check.
+function Tracked.new(world,ledger,native,modelHash,lifetime)
+    return setmetatable({world=world,ledger=ledger,native=native,modelHash=modelHash,lifetime=lifetime,
+        session=world.state.sessionId,guard=Ownership.new(ledger,world.state.sessionId),
+        byId={},byTicket={},blocked=false},Tracked)
+end
+
+local function resident(self,t)
+    local state=self.world.state
+    local row=state.records[t.memberId]
+    local b=self.ledger.bindings[t.memberId]
+    if self.world.suspended or self.world.physicalBlocked or state.sessionId~=self.session
+        or t.sessionId~=self.session or t.preview or not b or b.ticket~=t
+        or not row or row.kind~="resident" or row.data.status~="eligible"
+        or row.data.homeTerritoryId~=t.territoryId or state.owners[t.territoryId]~=row.data.factionId then return nil end
+    return row
+end
+
+local function hold(self,entry,reason)
+    self.guard:stop(entry.request,"uncertain")
+    entry.status,entry.reason="quarantined",reason
+    return nil,reason
+end
+
+local function present(native,h)
+    if type(h)~="string" or #h~=16 or h==string.rep("\0",16) then return false end
+    local ok,valid=pcall(native.handle_valid,h)
+    return ok and valid==true
+end
+
+local function preflight(self,row)
+    local n=self.native
+    if self.blocked or type(self.lifetime)~="function" or not Tracked.available(n) then return nil end
+    local model=self.modelHash(row.data.model)
+    if not hash(model) or n.call("STREAMING::HAS_MODEL_LOADED","u64->b",model)~=true then return nil end
+    local player=n.call("PLAYER::PLAYER_PED_ID","->h")
+    if not present(n,player) or n.call("ENTITY::DOES_ENTITY_EXIST","h->b",player)~=true then return nil end
+    return model
+end
+
+-- Use as a Placement dispatch result. False guarantees no submission was attempted.
+-- Nil leaves the physical reservation held even if native dispatch threw or returned zero.
+function Tracked:submit(ticket)
+    if self.byTicket[ticket] then return nil,"duplicate-ticket" end
+    local row=resident(self,ticket)
+    if not row then return false,"ineligible" end
+    local ok,model=pcall(preflight,self,row)
+    if not ok or not model then return false,"unavailable" end
+    local r=self.guard:begin(ticket,model,row.bindingGeneration)
+    if not r then return nil,"reservation-conflict" end
+    local entry={request=r,status="pending",modelName=row.data.model}
+    self.byTicket[ticket]=entry
+    local p=ticket.position
+    local sent,id=pcall(self.native.call,create,"u64,v3,f32->u32",model,p[1],p[2],p[3],ticket.headingRadians)
+    if not sent or type(id)~="number" or not (id>=1 and id<=4294967295 and id%1==0) then
+        self.blocked=true
+        return hold(self,entry,"uncertain-dispatch")
+    end
+    if self.byId[id] then
+        self.blocked=true
+        hold(self,self.byId[id],"duplicate-id")
+        self.byId[id]=nil
+        return hold(self,entry,"duplicate-id")
+    end
+    entry.id=id
+    self.byId[id]=entry
+    return true,id
+end
+
+local function proof(self,e)
+    local n,r,h=self.native,e.request,e.handle
+    local row=resident(self,r.ticket)
+    if not row or row.bindingGeneration~=r.generation or row.data.model~=e.modelName or not present(n,h) then return nil end
+    local player=n.call("PLAYER::PLAYER_PED_ID","->h")
+    if not present(n,player) or player==h or n.call("ENTITY::DOES_ENTITY_EXIST","h->b",player)~=true
+        or n.call("ENTITY::DOES_ENTITY_EXIST","h->b",h)~=true
+        or n.call("ENTITY::IS_ENTITY_A_PED","h->b",h)~=true
+        or n.call("PED::IS_PED_A_PLAYER","h->b",h)~=false
+        or n.call("ENTITY::GET_ENTITY_MODEL","h->u64",h)~=r.model
+        or n.call("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)~=true then return nil end
+    local identity=self.lifetime(h)
+    if type(identity)~="string" or identity=="" then return nil end
+    return {token=r,session=r.session,generation=r.generation,member=r.ticket.memberId,model=r.model,
+        handle=h,identity=identity,player=player,correlated=true,exists=true,isPlayer=false}
+end
+
+function Tracked:cancel(ticket)
+    local entry=self.byTicket[ticket]
+    if not entry then return false end
+    hold(self,entry,"cancelled")
+    return true
+end
+
+-- Poll on subsequent ticks, including after cancellation or timeout. Keep the
+-- exact result on the ticket before dropping the host's request slot.
+function Tracked:poll(ticket)
+    local e=self.byTicket[ticket]
+    if not e or not e.id or self.byId[e.id]~=e then return nil,"not-pending" end
+    if self.world.state.sessionId~=self.session then return hold(self,e,"world-changed") end
+    local ok,state,h=pcall(self.native.call,result,"u32->i32,h",e.id)
+    if not ok then return hold(self,e,"poll-error") end
+    if state==0 then
+        self.byId[e.id]=nil
+        self.blocked=true
+        return hold(self,e,"unknown-request")
+    end
+    if state==1 then return nil,e.reason or "pending" end
+    if state~=2 and state~=3 then return hold(self,e,"invalid-result") end
+    if state==2 then
+        if not present(self.native,h) then return hold(self,e,"invalid-handle") end
+        e.handle=h
+    end
+    local called,released=pcall(self.native.call,release,"u32->b",e.id)
+    self.byId[e.id]=nil
+    if not called or released~=true then
+        self.blocked=true
+        return hold(self,e,"release-uncertain")
+    end
+    if state==3 then
+        self.guard:stop(e.request,"retired")
+        self.byTicket[ticket]=nil
+        return nil,"creation-failed"
+    end
+    if e.status~="pending" then return hold(self,e,"late-result") end
+    local read,p=pcall(proof,self,e)
+    if not read or not p or not self.guard:arrive(e.request,p) then return hold(self,e,"identity-unproven") end
+    e.status="active"
+    return true
+end
+
+function Tracked:write(ticket,apply)
+    local e=self.byTicket[ticket]
+    if not e or e.status~="active" then return false end
+    local ok,p=pcall(proof,self,e)
+    if not ok or not p then hold(self,e,"identity-lost") return false end
+    local applied,value=self.guard:write(e.request,p,apply)
+    if not applied or value~=true then hold(self,e,"write-unconfirmed") return false end
+    return true
+end
+
+return table.freeze(Tracked)

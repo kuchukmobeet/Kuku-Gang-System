@@ -59,3 +59,207 @@ test("quarantine",function()
     equal("no-requests",nil,next(g.requests))
     equal("disabled",false,Host.new({}).capabilities.spawning.available)
 end)
+
+do
+local Tracked=require("@/tracked_peds")
+local model="0x4BEC7AD8E68C98D3"
+local a,b,player=string.rep("a",16),string.rep("b",16),string.rep("p",16)
+local function harness(world,opts)
+    local cfg=opts or {}
+    local n={count=0,releases=0,writes=0,results={},cfg=cfg}
+    local ids={
+        ["VISE::_CREATE_PED_TRACKED"]="0x5649534554525031",
+        ["VISE::_CREATE_RESULT"]="0x5649534554525231",
+        ["VISE::_CREATE_RELEASE"]="0x5649534554525831",
+    }
+    function n.available() return true end
+    function n.resolve(key)
+        if cfg.missing==key then return nil end
+        return ids[key] or "0x0000000000000012"
+    end
+    function n.handle_valid(h) return type(h)=="string" and #h==16 and h~=string.rep("\0",16) end
+    function n.call(key,sig,val,...)
+        if cfg.error==key then error("unavailable") end
+        if key=="VISE::_CREATE_PED_TRACKED" then
+            assert(sig=="u64,v3,f32->u32" and val==model and select("#",...)==4)
+            n.count+=1
+            return cfg.id or n.count
+        elseif key=="VISE::_CREATE_RESULT" then
+            assert(sig=="u32->i32,h")
+            local r=n.results[val]
+            if not r then return 1,nil end
+            return r[1],r[2]
+        elseif key=="VISE::_CREATE_RELEASE" then
+            assert(sig=="u32->b" and n.results[val] and n.results[val][1]~=1)
+            n.releases+=1
+            return not cfg.releaseFailure
+        elseif key=="STREAMING::HAS_MODEL_LOADED" then return not cfg.unloaded
+        elseif key=="PLAYER::PLAYER_PED_ID" then return if cfg.noPlayer then nil else player
+        elseif key=="ENTITY::DOES_ENTITY_EXIST" then return not cfg.gone
+        elseif key=="ENTITY::IS_ENTITY_A_PED" then return not cfg.other
+        elseif key=="PED::IS_PED_A_PLAYER" then return cfg.playerPed==true
+        elseif key=="ENTITY::GET_ENTITY_MODEL" then return cfg.replacement or model
+        elseif key=="ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT" then return not cfg.disowned end
+        error("unexpected native")
+    end
+    local ledger=Placement.new(2)
+    local tracker=Tracked.new(world,ledger,n,function(name)
+        assert(name=="a_m_y_skater_01")
+        return model
+    end,function(h)
+        if cfg.unknownLife then return nil end
+        return cfg.reuse or ("instance-"..h)
+    end)
+    local req={def=world.state.records[AREA].data,sessionId=world.state.sessionId,watch={ready=true},
+        members=Members.report(world.state,AREA).roster,live=true}
+    function n.allocate(count)
+        return ledger:allocate({req},count,ground,function(ticket) return tracker:submit(ticket) end)
+    end
+    function n.apply(h)
+        n.writes+=1
+        n.last=h
+        return true
+    end
+    return n,tracker
+end
+
+test("tracked-pair",function()
+    local n,t=harness(populated())
+    local tickets=n.allocate(2)
+    local first,second=tickets[1],tickets[2]
+    equal("submissions",2,n.count)
+    equal("pending",nil,t:poll(first))
+    n.results[2]={2,b}
+    assert(t:poll(second))
+    n.results[1]={2,a}
+    assert(t:poll(first))
+    equal("no-replay",nil,t:poll(first))
+    equal("released-once",2,n.releases)
+    equal("ledger-held",2,t.ledger.count)
+    equal("host-slots-free",nil,next(t.byId))
+    assert(t:write(first,n.apply))
+    equal("member-one",a,n.last)
+    assert(t:write(second,n.apply))
+    equal("member-two",b,n.last)
+    equal("third-party",nil,t.guard.handles[string.rep("x",16)])
+end)
+
+test("tracked-submission",function()
+    local w=populated()
+    for _,cfg in ipairs({{missing="VISE::_CREATE_RESULT"},{missing="VISE::_CREATE_RELEASE"},
+        {missing="VISE::_CREATE_PED_TRACKED"},{noPlayer=true},{unloaded=true}}) do
+        local n,t=harness(w,cfg)
+        n.allocate(1)
+        equal("no-submit",0,n.count)
+        equal("free-before-submit",0,t.ledger.count)
+    end
+    for _,cfg in ipairs({{id=0},{error="VISE::_CREATE_PED_TRACKED"},{id=-1}}) do
+        local n,t=harness(w,cfg)
+        local tickets=n.allocate(2)
+        equal("quarantine",1,t.ledger.count)
+        equal("no-retry",true,t.blocked)
+        equal("late-write",false,t:write(tickets[1],n.apply))
+    end
+    local n,t=harness(w,{id=12})
+    local tickets=n.allocate(2)
+    equal("duplicate-id",true,t.blocked)
+    equal("no-adoption",nil,t:poll(tickets[1]))
+    equal("both-held",2,t.ledger.count)
+end)
+
+test("tracked-late",function()
+    local n,t=harness(populated())
+    local tickets=n.allocate(2)
+    assert(t:cancel(tickets[1]))
+    equal("no-early-release",0,n.releases)
+    n.results[1]={2,a}
+    n.results[2]={3,nil}
+    local _,reason=t:poll(tickets[1])
+    equal("late-handle",a,t.byTicket[tickets[1]].handle)
+    equal("quarantine","late-result",reason)
+    equal("no-late-write",false,t:write(tickets[1],n.apply))
+    t:poll(tickets[2])
+    equal("failed-freed",1,t.ledger.count)
+    equal("release-both",2,n.releases)
+    equal("zero-writes",0,n.writes)
+end)
+
+test("tracked-proof",function()
+    local w=populated()
+    for _,cfg in ipairs({{gone=true},{other=true},{replacement="0x0000000000000001"},
+        {playerPed=true},{disowned=true},{unknownLife=true},{error="PED::IS_PED_A_PLAYER"}}) do
+        local n,t=harness(w,cfg)
+        local ticket=n.allocate(1)[1]
+        if ticket then
+            n.results[1]={2,a}
+            equal("denied",nil,t:poll(ticket))
+            equal("no-mutation",false,t:write(ticket,n.apply))
+        end
+        equal("writes",0,n.writes)
+    end
+    for _,h in ipairs({player,string.rep("\0",16),"short"}) do
+        local n,t=harness(w)
+        local ticket=n.allocate(1)[1]
+        n.results[1]={2,h}
+        equal("bad-handle",nil,t:poll(ticket))
+        equal("no-binding",nil,next(t.guard.handles))
+    end
+end)
+
+test("tracked-identity",function()
+    local w=populated()
+    local n,t=harness(w)
+    local tickets=n.allocate(2)
+    n.results[1],n.results[2]={2,a},{2,a}
+    assert(t:poll(tickets[1]))
+    equal("duplicate-handle",nil,t:poll(tickets[2]))
+    n.cfg.reuse="new-lifetime"
+    equal("recycled",false,t:write(tickets[1],n.apply))
+    n.cfg.reuse=nil
+    equal("stays-blocked",false,t:write(tickets[1],n.apply))
+    equal("no-writes",0,n.writes)
+    local m,u=harness(w)
+    local ticket=m.allocate(1)[1]
+    m.results[1]={2,b}
+    assert(u:poll(ticket))
+    u.world=World.reopen(w:save())
+    equal("switched-world",false,u:write(ticket,m.apply))
+end)
+
+test("tracked-host-loss",function()
+    local w=populated()
+    local n,t=harness(w)
+    local ticket=n.allocate(1)[1]
+    n.cfg.error="VISE::_CREATE_RESULT"
+    equal("query-lost",nil,t:poll(ticket))
+    n.cfg.error=nil
+    n.results[1]={2,a}
+    equal("read-only",nil,t:poll(ticket))
+    equal("recovered-handle",a,t.byTicket[ticket].handle)
+    for _,cfg in ipairs({{releaseFailure=true},{unknown=true}}) do
+        local m,u=harness(w,cfg)
+        local other=m.allocate(1)[1]
+        m.results[1]={if cfg.unknown then 0 else 2,b}
+        equal("unsafe",nil,u:poll(other))
+        equal("no-retry",true,u.blocked)
+        equal("detached",nil,next(u.byId))
+        equal("reserved",1,u.ledger.count)
+    end
+end)
+
+test("tracked-probe",function()
+    local w=populated()
+    local function checkProbe(n,expected)
+        local tick,last,calls
+        calls=0
+        n.call=function() calls+=1 error("probe attempted native call") end
+        runTrackedProbe({native=n,on_tick=function(fn) tick=fn end,log=function(s) last=s end})
+        for _=1,601 do tick() end
+        equal("probe-log","[KukuTracked v1] "..expected,last)
+        equal("resolve-only",0,calls)
+    end
+    checkProbe(harness(w),"resolved 10/10 names only")
+    checkProbe(harness(w,{missing="VISE::_CREATE_RESULT"}),"resolved 9/10 names only")
+    checkProbe({available=function() return false end},"native bridge unavailable")
+end)
+end

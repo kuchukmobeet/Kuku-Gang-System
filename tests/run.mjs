@@ -28,7 +28,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'samples', 'editor-start', 'editor-preview', 'editor-roster', 'editor-restore', 'editor-events', 'editor-result',
   'editor-geometry', 'editor-invalid', 'editor-profiles', 'editor-offline', 'editor-reload', 'editor-conflict', 'editor-create',
   'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
-  'corrupt-active', 'corrupt-policy']
+  'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
+  'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -97,6 +98,10 @@ function session(data, instrument) {
         writeFileSync(file, 'require("@/load_counts")("' + name + '")\n' + read(file))
       }
       cpSync(join(root, 'tests', 'fake.luau'), join(lib, 'fake.luau'))
+      // Exercise the experimental transport only in disposable, instrumented VMs.
+      cpSync(join(root, 'experiments', 'tracked_peds.luau'), join(lib, 'tracked_peds.luau'))
+      const probe = read(join(root, 'experiments', 'tracked_capabilities.luau'))
+      appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       const bindings = {
         SEED: seed, FACTION: data.faction.id, AREA: data.territory.id,
         FACTION_REV: data.faction.revision, AREA_REV: data.territory.revision,
