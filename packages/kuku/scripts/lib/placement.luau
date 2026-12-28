@@ -120,13 +120,14 @@ local function reserve(self, request, member, probe)
     if not allowed(def.population.modelPool, member) then return nil, "incompatible-look" end
     local choices = candidates(self, def, member)
     local attempts, reason = 0, "no-anchor"
-    for pass = 1, 8 do
+    local prefer = G.inside(def.boundary, member.savedPosition, def.boundary.interior) and probe ~= nil
+    for pass = if prefer then 0 else 1, 8 do
         for _, choice in ipairs(choices) do
             local a = choice.anchor
             if pass > 1 and (a.radius or 0) == 0 then continue end
             if attempts == 8 then return nil, reason end
             attempts += 1
-            local point, status = checkPoint(self, request, a, sample(a, pass), probe)
+            local point, status = checkPoint(self, request, a, if pass == 0 then member.savedPosition else sample(a, pass), probe)
             if point then
                 local ticket = table.freeze({
                     sessionId = request.sessionId,

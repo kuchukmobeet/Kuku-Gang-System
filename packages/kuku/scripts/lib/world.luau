@@ -5,6 +5,7 @@ local Territories = require("@/territories")
 local Profiles = require("@/profiles")
 local Members = require("@/members")
 local Attributes = require("@/attributes")
+local Conflicts = require("@/conflicts")
 local World = {}
 World.__index = World
 
@@ -16,6 +17,7 @@ function World.new(id, seed, report, support)
             records = table.freeze({}), counters = table.freeze({}), retired = table.freeze({}),
             streams = Sources.streams(seed), owners = table.freeze({}),
             mappings = table.freeze({}), pending = table.freeze({}),
+            conflictCursors = table.freeze({}),
             clock = table.freeze({worldTimeMs = 0, carryMs = 0}),
         }),
         support = support or {}, report = report, subscribers = {}, publishing = false, blocked = {},
@@ -69,7 +71,10 @@ local function stage(base, command, support, evidence)
         if changes ~= nil then return nil, "mixed-command" end
         local reason
         local action = command.action
-        if action == "record-health" and evidence then
+        if action == "conflict" then
+            if (command.op == "observe" or command.op == "bound") and not evidence then return nil, "unverified-binding" end
+            changes, reason = Conflicts.plan(base, command, nextState, counters, streams)
+        elseif action == "record-health" and evidence then
             if base.records[evidence.row.id] ~= evidence.row then return nil, "stale-record" end
             local data = table.clone(evidence.row.data)
             data.health = evidence.health
@@ -90,7 +95,8 @@ local function stage(base, command, support, evidence)
         end
         if not changes then return nil, reason end
     end
-    if not Records.list(changes) or (#changes == 0 and command.action ~= "reconcile") then return nil, "empty-update" end
+    if not Records.list(changes) or (#changes == 0 and command.action ~= "reconcile"
+        and command.action ~= "conflict") then return nil, "empty-update" end
     local facts, seen = {}, {}
     for index, edit in ipairs(changes) do
         if type(edit) ~= "table" or not Records.id(edit.kind) or #edit.kind > 60
@@ -151,6 +157,15 @@ local function stage(base, command, support, evidence)
         end
     end
     nextState.records = table.freeze(rows)
+    if command.action == "conflict" then
+        local c = nextState.conflictCursors[command.id]
+        table.insert(facts, table.freeze({worldId = base.worldId, worldRevision = nextState.worldRevision,
+            id = c.id, index = #facts + 1, revision = c.revision, mode = c.mode, phase = c.phase}))
+    elseif command.action == "delete" then
+        for _, c in pairs(nextState.conflictCursors) do
+            if table.find(c.factions, command.id) then return nil, "conflict-reference" end
+        end
+    end
     if command.action == "profile-save" or command.action == "member-patch" or command.action == "territory-save"
         or command.action == "save" or command.action == "duplicate" then
         local issue = Profiles.validate(nextState)
@@ -195,10 +210,21 @@ end
 function World:placeResidents(runtime, player, passes, probe, dispatch, environment)
     if self.suspended or self.physicalBlocked then return {}, {}, {}, "reconciliation-required" end
     local rosters = {}
-    for id in pairs(self.state.owners) do
-        rosters[id] = Members.report(self.state, id, runtime.ledger).roster
+    local fighting = {}
+    for _, c in pairs(self.state.conflictCursors) do
+        if c.mode ~= "resolved" then
+            for _, id in ipairs(c.members) do fighting[id] = true end
+        end
     end
-    return runtime:step(self.state, player, rosters, passes, probe, dispatch, environment)
+    for id in pairs(self.state.owners) do
+        rosters[id] = {}
+        for _, member in ipairs(Members.report(self.state, id, runtime.ledger).roster) do
+            if not fighting[member.id] then table.insert(rosters[id], member) end
+        end
+    end
+    local tickets, reports, events = runtime:step(self.state, player, rosters, passes, probe, dispatch, environment)
+    Conflicts.transitions(self, events)
+    return tickets, reports, events
 end
 
 function World:confirmTeardown(sessionId, confirmed)
@@ -234,6 +260,14 @@ end
 
 function World:apply(command)
     return commit(self, command)
+end
+
+function World:conflictObservation(cmd, ledger, ticket)
+    local binding = ledger.bindings[cmd.member]
+    if self.physicalBlocked or not binding or binding.ticket ~= ticket or binding.status ~= "active"
+        or ticket.sessionId ~= self.state.sessionId or cmd.action ~= "conflict"
+        or (cmd.op ~= "observe" and cmd.op ~= "bound") then return false, "unverified-binding" end
+    return commit(self, cmd, true)
 end
 
 function World:attributes(ledger, adapter)
