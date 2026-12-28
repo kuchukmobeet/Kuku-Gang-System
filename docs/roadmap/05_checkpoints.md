@@ -31,7 +31,7 @@
 - [x] **05.13** Test thrown errors, false returns, malformed data, an interrupted write, a stale bank and memory-only success. Document which cases permit recovery.
 - [x] **05.14** Switch between identically named worlds with distinct IDs. Confirm clocks, members and pending changes never merge.
 - [x] **05.15** Cold-start the selected host after two bank rotations. Compare recovered revisions and record actual storage limits, timing and any differences from tagged source.
-- [ ] **05.16** After Phases 6–8 repeat the test with active events, reservations, random streams and decisions in both banks.
+- [x] **05.16** After Phases 6–8 repeat the test with active events, reservations, random streams and decisions in both banks.
 
 ## Evidence log
 
@@ -40,3 +40,4 @@
 | 05.02–05.05 | 38d484e, Windows x64, VISE Offline Luau 0.1.0 | Both sessions passed 1,034 assertions each. Restored the Harbor members, clock carry and claims. Checked depth, nodes, map and array shape, unsupported values, key budget and the two-bank file budget. | Run `node tests/run.mjs` · [Storage tests](../../tests/phase05.luau) |
 | 05.01, 05.06–05.10, 05.12–05.13 | e577e51, same offline command and SDK | Both sessions passed 1,101 Luau assertions. Verified suspension, false and thrown writes, readback mismatch, fallback, equal-sequence conflicts, migration and a fresh session with restored claims and physical replacement blocked. | [Slot tests](../../tests/phase05.luau) |
 | 05.11, 05.14–05.15 | 13694be, clean Windows checkout, Node 24 and VISE Offline Luau 0.1.0 | 1,114 Luau assertions per VM and 243 runner checks. Three real writes rotated A/B/A. A new process recovered sequence 3, revision 5, six IDs, two claims and clock carry. Both banks occupied 19,999 bytes. | [Recovery and measurements](../phase05.md) |
+| 05.16 | 5c937b5, clean Windows VISE Offline | Separate processes recovered two active banks at 807 and 809 nodes. The file was 29,167 bytes. | [Cold test](../../tests/cold.mjs) |
