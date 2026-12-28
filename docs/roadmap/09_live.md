@@ -10,17 +10,17 @@
 
 ## Capability evidence
 
-- [ ] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
+- [x] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
 - [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
 - [ ] **09.03** Verify a model can stream and release without spawning. Capture explicit rejection, missing capability and timeout separately.
-- [ ] **09.04** Inspect the actual creation path for a definitive handle or correlated completion token before any mutation. Document where correlation is established.
-- [ ] **09.05** Test ambient same-model arrivals, missing player ID, handle reuse, duplicate callbacks and stale generations with a fake adapter first.
-- [ ] **09.06** Keep autonomous creation and live preview disabled if correlation is unproven. The retained stream probe cannot certify ownership.
+- [x] **09.04** Inspect the actual creation path for a definitive handle or correlated completion token before any mutation. Document where correlation is established.
+- [x] **09.05** Test ambient same-model arrivals, missing player ID, handle reuse, duplicate callbacks and stale generations with a fake adapter first.
+- [x] **09.06** Keep autonomous creation and live preview disabled if correlation is unproven. The retained stream probe cannot certify ownership.
 
 ## Binding and presentation
 
-- [ ] **09.07** Reserve a physical slot before creation. Free definite pre-queue failures and quarantine uncertain arrivals until confirmed retirement or teardown.
-- [ ] **09.08** Validate member, request, model, session, generation and non-player identity before writing. Enforce one binding in each direction.
+- [x] **09.07** Reserve a physical slot before creation. Free definite pre-queue failures and quarantine uncertain arrivals until confirmed retirement or teardown.
+- [x] **09.08** Validate member, request, model, session, generation and non-player identity before writing. Enforce one binding in each direction.
 - [ ] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
 - [ ] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
@@ -37,10 +37,10 @@
 
 - [ ] **09.17** Record zero unconfirmed writes, zero duplicate bindings and the final resource ledger after cancellation, reload and normal cleanup.
 - [ ] **09.18** Leave and return during an active test event. Compare identities, appearance, observed state and elapsed time with the checkpoint.
-- [ ] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
+- [x] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
 
 ## Evidence log
 
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
-| Pending | — | — | — |
+| 09.01, 09.04–09.08, 09.19 | 4361905, Windows Offline and installed scripts | Ownership guard and quarantine passed under fake evidence. The installed director has no proven correlation. 09.02–03 and 09.09–18 remain blocked. | [Live ledger and reproduction](../phase09.md) |
