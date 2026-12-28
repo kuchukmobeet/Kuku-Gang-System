@@ -18,6 +18,7 @@ The runner checks the six design fixtures, loads [the package](packages/kuku) in
 - [Phase 02 · Faction presets and saved looks](docs/phase02.md)
 - [Phase 03 · Territory placement, schedules and activities](docs/phase03.md)
 - [Phase 04 · Member types, attributes and population reconciliation](docs/phase04.md)
+- [Phase 05 · World slots, recovery and cold-restart evidence](docs/phase05.md)
 
 ## Roadmap
 
