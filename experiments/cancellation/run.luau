@@ -6,7 +6,10 @@ local state={sessionId=table.freeze({}),records={},owners={test="crew"}}
 local issued,released,deletes,callbacks=0,0,0,0
 local native={available=api.available,resolve=api.resolve,handle_valid=api.handle_valid}
 function native.call(name,sig,...)
-    if name==create then issued+=1 end
+    if name==create then
+        issued+=1
+        if supervisor then return supervisor.issue(...) end
+    end
     if name=="PED::DELETE_PED" then deletes+=1 end
     if name==release then
         local ok=call(name,sig,...)
@@ -66,6 +69,12 @@ local function submit()
     end,function(ticket)
         local ok,id=tracker:submit(ticket)
         if not ok then log("submission "..tostring(id)) return ok end
+        if supervisor then
+            table.insert(jobs,{ticket=ticket,id=id})
+            phase="watch"
+            supervisor.record(ticket,id,tracker)
+            return true
+        end
         local resultOk,code=pcall(call,result,"u32->i32,h",id)
         local cancelled=tracker:cancel(ticket)
         local repeated=tracker:cancel(ticket)
@@ -78,6 +87,14 @@ local function submit()
     end)
     log("reserved="..#tickets.." outstanding="..size(tracker.byId).." releaseBeforeDrain="..released)
     if #jobs==0 then finish("no request") end
+end
+if supervisor then
+    supervisor.listen(function()
+        if phase~="waiting" then return false end
+        phase="submitting"
+        submit()
+        return phase=="watch"
+    end)
 end
 local function tick(dt)
     age+=math.clamp(dt,0,0.5)
@@ -94,7 +111,21 @@ local function tick(dt)
         held,phase=true,"loading"
     elseif phase=="loading" then
         if age>10 then return finish("model timeout") end
-        if call("STREAMING::HAS_MODEL_LOADED","u64->b",model)==true then submit() end
+        if call("STREAMING::HAS_MODEL_LOADED","u64->b",model)==true then
+            if supervisor then
+                phase="waiting"
+                log("waiting for owner")
+            else submit() end
+        end
+    elseif phase=="waiting" then
+        if age>120 then return finish("owner timeout") end
+    elseif phase=="watch" then
+        if supervisor.lost() then
+            phase="drain"
+            local ticket=jobs[1].ticket
+            if not tracker.byTicket[ticket] then return finish("terminal before loss") end
+            if not tracker:cancel(ticket) then return finish("quarantined") end
+        end
     elseif phase=="drain" then
         local active=false
         for i=#jobs,1,-1 do

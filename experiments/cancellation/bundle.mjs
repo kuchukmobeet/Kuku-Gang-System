@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-export function cancellationBundle(pair = false) {
+export function cancellationBundle(pair = false, recovery = false) {
   const read = path => readFileSync(resolve(import.meta.dirname, path + '.luau'), 'utf8')
   const modules = ['records','sources','geometry','catalog','placement','ownership','tracked_peds','generation']
   const parts = ['local armed = false', 'if not armed then vise.log("[KukuCancel] disarmed") return end',
@@ -17,7 +17,9 @@ export function cancellationBundle(pair = false) {
   }
   const shared = read('../live_ownership').match(/^local api=vise\.native.*?(?=^local state,age)/ms)?.[0]
   if (!shared?.includes('local function site(') || shared.includes('vise.on_tick')) throw Error('Site helper changed')
-  parts.push(shared.replace('[KukuOwner]','[KukuCancel]'),read('run'))
+  const tag = recovery ? '[KukuRecovery]' : '[KukuCancel]'
+  parts.push(shared.replace('[KukuOwner]',tag),
+    recovery ? read('../recovery/supervisor') : 'local supervisor=nil', read('run'))
   return parts.join('\n')
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

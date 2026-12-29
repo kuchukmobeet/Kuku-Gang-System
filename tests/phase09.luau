@@ -432,32 +432,126 @@ local function probeFixture(mode)
     return f
 end
 
+local function cleanupFixture()
+    local f=probeFixture("ok")
+    local raw=f.native.call
+    local first,reply,frame={},nil,0
+    f.native.call=function(name,sig,h,...)
+        if name=="MISC::GET_FRAME_COUNT" then return frame end
+        if name=="VISE::_CREATE_RESULT" and not first[h] then first[h]=true return 1,nil end
+        return raw(name,sig,h,...)
+    end
+    f.events={
+        on=function(_,fn) reply=fn end,
+        emit=function(_,key)
+            local h=string.rep(string.char(tonumber(key:sub(9,10),16)),16)
+            local token=if f.targets[h] then "missing" elseif h==player then "0001:001" elseif h==a then "0002:001" else "0003:001"
+            reply(key..":"..token)
+        end
+    }
+    function f.step() frame+=1 f.tick(0.03) end
+    return f
+end
+
 test("cancel-bundle",function()
     for _,pair in ipairs({false,true}) do
-        local f=probeFixture("ok")
-        local raw=f.native.call
-        local first,reply,frame={},nil,0
-        f.native.call=function(name,sig,h,...)
-            if name=="MISC::GET_FRAME_COUNT" then return frame end
-            if name=="VISE::_CREATE_RESULT" and not first[h] then first[h]=true return 1,nil end
-            return raw(name,sig,h,...)
-        end
-        f.events={
-            on=function(_,fn) reply=fn end,
-            emit=function(_,key)
-                local h=string.rep(string.char(tonumber(key:sub(9,10),16)),16)
-                local token=if f.targets[h] then "missing" elseif h==player then "0001:001" elseif h==a then "0002:001" else "0003:001"
-                reply(key..":"..token)
-            end
-        }
+        local f=cleanupFixture()
         runCancellation(f,true,pair)
-        for i=1,50 do frame=i f.tick(0.03) end
+        for _=1,50 do f.step() end
         f.unload("reload")
         local n=if pair then 2 else 1
         equal("final",string.format("[KukuCancel] drained issued=%d released=%d deletes=%d gameplay=0 slots=0 requests=0 tickets=0 guard=0 handles=0 tokens=0",n,n,n),f.logs[#f.logs])
         equal("submitted",n,f.submitted)
         equal("actual releases",n,f.freed)
         equal("actual deletes",n,f.deleted)
+    end
+end)
+
+test("recovery-bundle",function()
+    for _,mode in ipairs({"pending","timed","ready","active","stopped"}) do
+        local f=cleanupFixture()
+        local providers={}
+        local function vm()
+            local v={log=f.log,native=f.native,events=f.events}
+            v.exports={
+                provide=function(name,fn) providers[name]={v,fn} end,
+                has=function(name) return providers[name]~=nil end,
+                call=function(name,...) return providers[name][2](...) end,
+            }
+            v.on_tick=function(fn) v.tick=fn end
+            v.on_unload=function(fn) v.unload=fn end
+            return v
+        end
+        f.exports=vm().exports
+        local owner=vm()
+        recovery_supervisor(f,true,mode)
+        recovery_owner(owner,true,mode)
+        local failed=false
+        for _=1,if mode=="timed" then 14 else 8 do
+            f.step()
+            if not failed then
+                local ok,err=pcall(owner.tick)
+                if not ok then
+                    assert(tostring(err):find("deliberate owner tick failure",1,true))
+                    failed=true
+                end
+            end
+        end
+        equal("failure",mode=="stopped",failed)
+        equal("no-premature-delete",0,f.deleted)
+        equal("host-held",if mode=="active" then 1 else 0,f.freed)
+        if mode~="stopped" then
+            owner.unload(if mode=="active" then "removed" else "reload")
+            for name,item in pairs(providers) do if item[1]==owner then providers[name]=nil end end
+            if mode~="active" then
+                local replacement=vm()
+                recovery_replacement(replacement,false,mode)
+                replacement.tick()
+                equal("no-replay","[KukuReplacement] attempted replay accepted=false",f.logs[#f.logs])
+            end
+        end
+        for _=1,40 do f.step() end
+        local outcome=table.concat(f.logs," ")
+        local loss=if failed then "heartbeat" elseif mode=="active" then "missing" else "replaced"
+        equal("correct-loss",true,outcome:find("loss="..loss,1,true)~=nil)
+        equal("one-creation",1,f.submitted)
+        equal("one-release",1,f.freed)
+        equal("one-delete",1,f.deleted)
+        equal("exact-target",a,f.target)
+        equal("drained","[KukuRecovery] drained issued=1 released=1 deletes=1 gameplay=0 slots=0 requests=0 tickets=0 guard=0 handles=0 tokens=0",f.logs[#f.logs])
+    end
+end)
+
+test("recovery-guard",function()
+    for _,active in ipairs({true,false}) do
+        for _,change in ipairs({"generation","world","disowned","identity","result"}) do
+            local n,t=harness(populated())
+            local ticket=n.allocate(1)[1]
+            n.results[1]={2,a}
+            local ok,status=t:poll(ticket,not active)
+            equal("bound",active,ok==true)
+            if not active then equal("pinned","ready-held",status) end
+            assert(t:cancel(ticket))
+            if change=="generation" then
+                local state=table.clone(t.world.state)
+                state.records=table.clone(state.records)
+                local row=table.clone(state.records[ticket.memberId])
+                row.bindingGeneration+=1
+                state.records[ticket.memberId]=row
+                t.world={state=state}
+            elseif change=="world" then t.world=World.reopen(t.world:save())
+            elseif change=="disowned" then n.cfg.disowned=true
+            elseif change=="identity" then
+                local prior=t.lifetime
+                t.lifetime=function(h) if h==a then return "changed" end return prior(h) end
+            elseif active then n.cfg.replacement="0x0000000000000001"
+            else n.results[1]={2,b} end
+            for i=1,10 do n.frame=i t:drain(ticket) end
+            equal("held",1,t.ledger.count)
+            equal("no-delete",0,n.deletes)
+            equal("no-access",false,t:write(ticket,n.apply))
+            equal("uncertain","quarantined",t.byTicket[ticket].status)
+        end
     end
 end)
 

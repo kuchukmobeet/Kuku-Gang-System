@@ -6,6 +6,7 @@ import { extract, readParts, rejectionTests, revision } from './fixtures.mjs'
 import { cold } from './cold.mjs'
 import { soak } from './soak.mjs'
 import { cancellationBundle } from '../experiments/cancellation/bundle.mjs'
+import { recoveryBundle } from '../experiments/recovery/bundle.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
@@ -31,7 +32,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
-  'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle']
+  'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle', 'recovery-bundle', 'recovery-guard']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -107,6 +108,13 @@ function session(data, instrument) {
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
+      for (const role of ['supervisor','owner','replacement']) {
+        const bundle = recoveryBundle(role,'pending','offline01')
+        check('recovery-disarmed',false,bundle.includes('local armed = true'))
+        const src = bundle.replace('local armed = false','').replace('local mode="pending"','')
+        writeFileSync(join(lib,'recovery_'+role+'.luau'), 'return function(vise,armed,mode)\n'+src+'\nend\n')
+        appendFileSync(entry, '\nlocal recovery_'+role+'=require("@/recovery_'+role+'")\n')
+      }
       appendFileSync(entry, '\nlocal function runCancellation(vise, armed, pair)\n'+assembled+'\nend\n')
       check('probe-disarmed', true, ownership.includes('local armed = false'))
       const witness = read(join(root, 'experiments', 'lifetime', 'witness.luau'))

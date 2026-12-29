@@ -131,10 +131,16 @@ function Tracked:cancel(ticket)
     local entry=self.byTicket[ticket]
     if not entry then return false end
     if entry.cancelled then return true end
-    if entry.status~="pending" or not entry.id or self.byId[entry.id]~=entry then
-        if entry.status=="active" then hold(self,entry,"cancelled") end
-        return false
+    if entry.status=="active" then
+        -- The guard still holds the exact handle and generation after host release.
+        if not self.ledger:update(ticket,"retiring") then
+            hold(self,entry,"reservation-lost")
+            return false
+        end
+        entry.cancelled,entry.status=true,"cleanup-ready"
+        return true
     end
+    if entry.status~="pending" or not entry.id or self.byId[entry.id]~=entry then return false end
     if not self.ledger:update(ticket,"retiring") then return false end
     entry.cancelled=true
     entry.status="cancelling"
@@ -143,7 +149,7 @@ end
 
 -- Poll on subsequent ticks, including after cancellation or timeout. Keep the
 -- exact result on the ticket before dropping the host's request slot.
-function Tracked:poll(ticket)
+function Tracked:poll(ticket,deferRelease)
     local e=self.byTicket[ticket]
     if not e or not e.id or self.byId[e.id]~=e then return nil,"not-pending" end
     if self.world.state.sessionId~=self.session then return hold(self,e,"world-changed") end
@@ -154,16 +160,29 @@ function Tracked:poll(ticket)
         self.blocked=true
         return hold(self,e,"unknown-request")
     end
+    if e.observed and state~=2 then return hold(self,e,"result-regressed") end
     if state==1 then return nil,e.reason or "pending" end
     if state~=2 and state~=3 then return hold(self,e,"invalid-result") end
     local cleanupProof
     if state==2 then
         e.handle=h
+        if deferRelease and e.status=="pending" then
+            -- Remember the first proven incarnation while the owner still holds the result.
+            local checked,p=pcall(proof,self,e)
+            if checked and p and (not e.observed or (e.observed.handle==h and e.observed.identity==p.identity)) then
+                e.observed=p
+                return nil,"ready-held"
+            end
+            hold(self,e,"observation-lost")
+        end
         if e.status=="cancelling" and present(self.native,h) then
             -- Capture proof before relinquishing the only request-specific link.
             local checked,p=pcall(proof,self,e)
             local read,code,again=pcall(self.native.call,result,"u32->i32,h",e.id)
-            if checked and p and read and code==2 and again==h then cleanupProof=p end
+            if checked and p and read and code==2 and again==h
+                and (not e.observed or (e.observed.handle==h and e.observed.identity==p.identity)) then
+                cleanupProof=p
+            end
         end
     end
     local called,released=pcall(self.native.call,release,"u32->b",e.id)
@@ -187,7 +206,8 @@ function Tracked:poll(ticket)
     end
     if e.status~="pending" then return hold(self,e,"late-result") end
     local read,p=pcall(proof,self,e)
-    if not read or not p or not self.guard:arrive(e.request,p) then return hold(self,e,"identity-unproven") end
+    if not read or not p or (e.observed and (e.observed.handle~=h or e.observed.identity~=p.identity))
+        or not self.guard:arrive(e.request,p) then return hold(self,e,"identity-unproven") end
     e.status="active"
     return true
 end
