@@ -40,7 +40,7 @@ Vodka Continued 1.1.3, Normal renderer, VISE 1.2.0, build 1.0.2.1, Windows x64, 
 
 The slots swapped locations during reuse. Both old handles were rejected on every tick of the second round. The original 16-byte handles themselves did not recur. Offline tests separately injected an identical handle with a changed generation. The live pair test performed 180 old-handle checks. Five creation slots were released before observation, all three model release calls succeeded, and all five deletions passed the absence test. No unconfirmed write or duplicate binding was observed.
 
-The fifth request's owner retained control. Witness A verified 71 ticks before a file-watcher reload. Witness B independently read the same token for 284 ticks, then observed disappearance. The observer received only a hint and had no mutation path. The owner did not accept a command from it. A [separate test](ped-cancellation.md) verified cancellation with a live owner. **09.17 remains open** for loss of the owning VM, especially while creation is pending. Replacing the observer proves neither handoff nor recovery of the owner.
+The fifth request's owner retained control. Witness A verified 71 ticks before a file-watcher reload. Witness B independently read the same token for 284 ticks, then observed disappearance. The observer received only a hint and had no mutation path. The owner did not accept a command from it. A [separate test](ped-cancellation.md) verified cancellation with a live owner. The [09.17 recovery runs](ped-recovery.md) subsequently replaced the actual issuer and verified cleanup under a surviving supervisor.
 
 ## Reproduction
 

@@ -39,11 +39,16 @@
 
 ## Milestone proof
 
-- [ ] **09.17** Record zero unconfirmed writes, zero duplicate bindings and the final resource ledger after cancellation, reload and normal cleanup.
+- [x] **09.17** Record zero unconfirmed writes, zero duplicate bindings and the final resource ledger after cancellation, reload and normal cleanup.
   - [x] Cancel a confirmed pending request twice. Retain the placement and request until a terminal result, with zero gameplay callbacks.
   - [x] Cancel two simultaneous same-model creations. Poll in reverse order and confirm distinct cleanup identities.
   - [x] Revalidate each late arrival, issue one delete and confirm absence across five distinct game frames. Verify empty reservation, request and identity ledgers.
-  - [ ] Recover pending and completed requests across loss or reload of the owning script. Confirm cleanup without transferring stale authority.
+  - [x] Recover pending and completed requests across loss or reload of the owning script while a separate supervisor stays in the same world. Confirm cleanup without transferring stale authority.
+    - [x] Replace the script that called the creation native. Observe state 1 after reload, reject replay and retire the late arrival.
+    - [x] Repeat pending recovery with a normal tick submission before file replacement takes effect. Confirm state 1 after the old VM leaves.
+    - [x] Hold a ready result across owner reload, match the original handle and generation, and release only once.
+    - [x] Remove the owner after binding and host release. Revalidate the active identity and retire it without a second release.
+    - [x] Stop the issuing tick immediately after registration. Detect a stalled heartbeat and drain the result without an unload notification.
 - [ ] **09.18** Leave and return during an active test event. Compare identities, appearance, observed state and elapsed time with the checkpoint.
 - [x] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
 
@@ -56,4 +61,5 @@
 | 09.02–03, 09.04–08 | 2026-12-28, Vodka Normal and VISE 1.2.0, target 1.0.2.1 | All ten names resolved in story mode. Exact ground and navigation queries succeeded. The original skater model failed validation. Offline tests exercised guard and streaming failures in two VMs. | [Session ledger](../phase09.md) and [ownership check](../tracked-peds.md#controlled-ownership-check) |
 | 09.02–03, 09.04–08, 09.17 | bab8d15 and 69be1cd, Vodka Normal, VISE 1.2.0, build 1.0.2.1 | Live no-spawn streaming and release passed. Single and same-model pair ownership and immediate cleanup passed. Pause transition, lifetime reuse, cancellation and reload remain open. | [Live results and offline failure cases](../phase09.md#tracked-creation-in-story-mode) |
 | 09.08, partial 09.17 | 03c6c1f, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Two slots changed generation on replacement. Observer reload preserved identity. Five confirmed deletions, no outstanding requests. The owner stayed loaded. | [Lifetime evidence and reproduction](../ped-lifetime.md) |
-| 09.07–08, partial 09.17 | 5b9b8ff, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Single and concurrent pending cancellation passed twice. Six releases, six confirmed retirements, zero gameplay callbacks and empty final ledgers. Owning script loss remains open. | [Cancellation evidence and reproduction](../ped-cancellation.md) |
+| 09.07–08, partial 09.17 | 5b9b8ff, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Single and concurrent pending cancellation passed twice. Six releases, six confirmed retirements, zero gameplay callbacks and empty final ledgers. The owner stayed loaded. | [Cancellation evidence and reproduction](../ped-cancellation.md) |
+| 09.17 | e5704ed, 2026-12-29, Vodka 1.1.3, VISE 1.2.0, game 1.0.2.1 | Six supervised recoveries, including two pending at replacement. Four replay attempts denied. Six releases, six verified retirements, no gameplay callbacks, duplicate bindings or residual ledger entries. Same world and surviving supervisor only. | [Results, limits and reproduction](../ped-recovery.md) |

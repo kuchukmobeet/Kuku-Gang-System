@@ -1,6 +1,6 @@
 # Phase 9 · Live readiness
 
-**Live result** — A [tracked request](tracked-peds.md) identifies a newly created NPC. [The lifetime test](ped-lifetime.md) verified that identity after request release, through slot reuse and across a read-only observer reload. [Pending cancellation](ped-cancellation.md) passed while the owning script stayed loaded. Autonomous live writes remain disabled until cleanup survives owner loss.
+**Live result** — A [tracked request](tracked-peds.md) identifies a newly created NPC. [The lifetime test](ped-lifetime.md) verified that identity after request release, through slot reuse and across a read-only observer reload. [Pending cancellation](ped-cancellation.md) passed while the owning script stayed loaded. A [separate supervisor](ped-recovery.md) then recovered pending, ready and active NPCs after issuer loss. Autonomous live writes remain disabled. These tests require an uninterrupted supervisor and a single loaded world.
 
 ## Test ledger
 
@@ -20,6 +20,8 @@
 | 2026-12-29 | Windows VISE Offline Luau 0.1.0 and MSVC x64 | 03c6c1f, VISE 1.2.0 header | Synthetic fixtures | Lifetime guard | 1,779 assertions in each VM, 497 runner checks, native reader tests passed. Injected a same-handle replacement and player generation loss. |
 | 2026-12-29 | Vodka Continued 1.1.3 Normal, VISE 1.2.0 | 1.0.2.1, KukuGeneration 0.1.0, KukuCancel initial and 5b9b8ff | Story mode autosave, [targets A and B](ped-cancellation.md#story-mode-results) | Pending cancellation | Four runs, six pending requests. Each late ped verified and deleted once. Five absent frames each, no outstanding slots. |
 | 2026-12-29 | Windows VISE Offline Luau 0.1.0 | 5b9b8ff | Synthetic fixtures | Cancellation and failure paths | 1,900 assertions in each VM, 503 runner checks. Includes the assembled test script, failed releases, stale identity and ambiguous deletion. |
+| 2026-12-29 | Vodka Continued 1.1.3, VISE 1.2.0 | 1.0.2.1, KukuGeneration 0.1.0, KukuRecovery e5704ed | Story autosave, (−2558.16, −5935.67, 2.29) | Issuer replacement, removal and tick failure | Six registered IDs recovered. Two pending after reload, two ready after reload, one active after removal and one stalled issuer. No unconfirmed writes, duplicate bindings or residual reservations. [09.17 evidence](ped-recovery.md#story-mode-results) |
+| 2026-12-29 | Windows VISE Offline Luau 0.1.0 | e5704ed | Synthetic fixtures | Recovery | 2,003 assertions per VM and 513 runner checks. Five scenarios, plus identity, generation, session, result and ownership changes. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 
