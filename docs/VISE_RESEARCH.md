@@ -1,6 +1,6 @@
 # VISE research for Kuku Gang System
 
-**Phase 9 update, 29 December 2026** — On build 1.0.2.1, VISE 1.2.0 supplied [exact creation results](tracked-peds.md). An experimental, build-specific reader then verified [ped generation changes and a script observer reload](ped-lifetime.md). The older director findings below concern the untracked path. Cancellation and owner loss still need live verification.
+**Phase 9 update, 29 December 2026** — On build 1.0.2.1, VISE 1.2.0 supplied [exact creation results](tracked-peds.md). An experimental, build-specific reader then verified [ped generation changes and a script observer reload](ped-lifetime.md). The older director findings below concern the untracked path. [Pending cancellation](ped-cancellation.md) passed in story mode with an active owner. The 1.2.1 source still omits public cancellation. Recovery after owner loss remains unverified.
 
 ## Scope and evidence
 

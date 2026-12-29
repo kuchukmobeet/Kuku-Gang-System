@@ -1,6 +1,6 @@
 # Phase 9 · Live readiness
 
-**Live result** — A [tracked request](tracked-peds.md) identifies a newly created NPC. [The lifetime test](ped-lifetime.md) verified that identity after request release, through slot reuse and across a read-only observer reload. The package still blocks autonomous live writes pending safe cancellation and recovery after owner loss.
+**Live result** — A [tracked request](tracked-peds.md) identifies a newly created NPC. [The lifetime test](ped-lifetime.md) verified that identity after request release, through slot reuse and across a read-only observer reload. [Pending cancellation](ped-cancellation.md) passed while the owning script stayed loaded. Autonomous live writes remain disabled until cleanup survives owner loss.
 
 ## Test ledger
 
@@ -18,6 +18,8 @@
 | 2026-12-28 | Windows VISE Offline Luau 0.1.0 | Kuku 69be1cd | Synthetic fixtures | Guard regression | 1,734 assertions per VM and 493 runner checks. Includes staggered results, swapped locations, duplicate IDs and duplicate handles. |
 | 2026-12-29 | Vodka Continued 1.1.3 Normal, VISE 1.2.0 | 1.0.2.1, KukuGeneration 0.1.0, Kuku 03c6c1f | Story mode autosave, points A and B in [lifetime results](ped-lifetime.md#story-mode-measurements) | Generation, reuse, observer reload | Five tracked peds, two slots reused with generation increments, 180 old-handle checks, five confirmed retirements, zero requests held. Owner remained live. |
 | 2026-12-29 | Windows VISE Offline Luau 0.1.0 and MSVC x64 | 03c6c1f, VISE 1.2.0 header | Synthetic fixtures | Lifetime guard | 1,779 assertions in each VM, 497 runner checks, native reader tests passed. Injected a same-handle replacement and player generation loss. |
+| 2026-12-29 | Vodka Continued 1.1.3 Normal, VISE 1.2.0 | 1.0.2.1, KukuGeneration 0.1.0, KukuCancel initial and 5b9b8ff | Story mode autosave, [targets A and B](ped-cancellation.md#story-mode-results) | Pending cancellation | Four runs, six pending requests. Each late ped verified and deleted once. Five absent frames each, no outstanding slots. |
+| 2026-12-29 | Windows VISE Offline Luau 0.1.0 | 5b9b8ff | Synthetic fixtures | Cancellation and failure paths | 1,900 assertions in each VM, 503 runner checks. Includes the assembled test script, failed releases, stale identity and ambiguous deletion. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 
@@ -35,7 +37,7 @@ The manual save attempt crashed before the probes loaded. On the retry the game 
 
 Each ready request returned a stable 16-byte result on repeated reads within its completion tick. All three existed, were peds, differed from the player, passed the on-foot check and reported positive script ownership. The pair had distinct handles. Reverse polling tests lookup by ID. The actual order in which the engine completed the tasks is unknown. The vertical offset was observed at creation. Ground settling was not measured.
 
-The probes deleted only those three confirmed subjects and issued no write against an unconfirmed subject. Each model release call succeeded. Both retirement checks required the original player to remain present. No long-lived binding, appearance change, cancelled creation, script reload or world transition was tested live.
+The probes deleted only those three confirmed subjects and issued no write against an unconfirmed subject. Each model release call succeeded. Both retirement checks required the original player to remain present. No long-lived binding, appearance change, cancelled creation, script reload or world transition was tested in these initial runs.
 
 **Pause (09.02).** During play the game timer advanced while both `CLOCK::_IS_CLOCK_PAUSED` and `MISC::_GET_PAUSE_STATE_FLAGS` returned false. The menu did not open in this input configuration. Repeat with working pause input and record the visible pause and resume transitions alongside [the observer](../experiments/pause_observe.luau). Never infer active gameplay solely from the clock flag.
 

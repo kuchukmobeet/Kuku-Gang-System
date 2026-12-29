@@ -1,6 +1,6 @@
 # Phase 9 · Proving who created a ped
 
-**Decision on 29 December 2026** — bind the exact result of a tracked request and check [pool generation](ped-lifetime.md) before later operations. Normal cleanup and replacement passed in story mode. Keep autonomous creation, preview and mutation disabled until cancellation and owning VM loss have safe cleanup. The original director can select a bystander. Its queue number is incompatible with tracked results.
+**Decision on 29 December 2026** — bind the exact result of a tracked request and check [pool generation](ped-lifetime.md) before later operations. Normal cleanup and replacement passed in story mode. Keep autonomous creation, preview and mutation disabled until cleanup survives owning VM loss. [Cancellation with a live owner](ped-cancellation.md) passed. The original director can select a bystander. Its queue number is incompatible with tracked results.
 
 ## Host evidence
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | 0.9.10, commit 331c34c | The installed core contained the untracked name. Neither its exported name strings nor the [tagged source tree](https://github.com/letilav0/VISE/tree/v0.9.10/core/src) showed the tracked API. |
 | 1.0.0, commit 2b9fe25 | The [registration table](https://github.com/letilav0/VISE/blob/v1.0.0/core/src/tracked_spawn.cpp#L672-L694) includes tracked peds. The original request for this feature was [issue 435](https://github.com/letilav0/VISE/issues/435). |
-| 1.1.0 and 1.2.0 | Both include late-result handling internally. Public Luau cancellation needs separate confirmation. See [issue 503](https://github.com/letilav0/VISE/issues/503) and the registration check below. |
+| 1.1.0 and 1.2.0 | Both include late-result handling internally. The internal cancel handler remains unregistered through 1.2.1. See [issue 503](https://github.com/letilav0/VISE/issues/503) and the registration check below. |
 | 1.2.0, commit bfa75e3, Windows runner bundle | Installed for target 1.0.2.1. The [release](https://github.com/letilav0/VISE/releases/tag/v1.2.0) archive matched the published SHA-256 and its internal checksums. The installed core and Luau plugin matched the bundle. All three tracked names appeared in the core. In story mode the core registered tracked creation and the resolve probe matched all ten names. |
 
 The original SDK already contained declarations for tracked creation. That explained the apparent mismatch with the earlier runner. The 1.2.0 [core registration path](https://github.com/letilav0/VISE/blob/v1.2.0/core/src/core_dll.cpp#L3110-L3158) can decline registration on an unsupported build. Test the running host even if the bundle version and files match.
@@ -28,7 +28,7 @@ The original SDK already contained declarations for tracked creation. That expla
 | No call attempted | Free the pending placement through the dispatcher's definite failure path. |
 | Zero or exception during submission | Block retries and quarantine. Although the [cookbook](https://github.com/letilav0/VISE/blob/v1.2.0/docs/luau-cookbook.md#tracked-spawns-getting-the-created-entity-handle) describes zero as refusal, the [implementation](https://github.com/letilav0/VISE/blob/v1.2.0/core/src/tracked_spawn.cpp#L576-L615) can also return zero after dispatch if retaining the task fails. |
 | State 1 | Continue polling. After local timeout or cancellation, retain responsibility but revoke write access. |
-| State 2 | Capture the exact handle. Quarantine late, mismatched or unprovable arrivals. Never select an alternative pedestrian. |
+| State 2 | Capture the exact handle. A cancelled request may retain a verified result for cleanup only. Quarantine mismatched, ambiguous or otherwise unauthorized arrivals. Never select an alternative pedestrian. |
 | State 3 | Release the failed request. Free its physical reservation after acknowledgement. |
 | State 0, duplicate ID or uncertain release | Stop issuing new requests. Do not poll a possibly reassigned ID. Preserve the reservation for reconciliation. |
 | World or generation change | Invalidate authorization. An old result cannot bind into the new world. |
@@ -51,4 +51,4 @@ The diagnostic reads each result again within the first ready tick, checks both 
 
 Check each request release, the shared model release call and five consecutive negative existence checks with the original player still present. End the test session if a result or cleanup remains uncertain. Never search for substitute peds or automatically retry an uncertain dispatch.
 
-The [lifetime diagnostic](ped-lifetime.md#reproduction) extends the initial test with delayed cleanup and an independent observer. Verify cancellation, callback loss, world change and owning script reload with a known cleanup path before autonomous use. Keep 09.17–18 open until the live ledger returns to baseline across these cases and continuity is verified.
+The [lifetime diagnostic](ped-lifetime.md#reproduction) extends the initial test with delayed cleanup and an independent observer. The [cancellation test](ped-cancellation.md) drained pending results while the owner remained live. Verify callback loss, world change and owning script reload with a known cleanup path before autonomous use. Keep 09.17–18 open until the live ledger returns to baseline across these cases and continuity is verified.
