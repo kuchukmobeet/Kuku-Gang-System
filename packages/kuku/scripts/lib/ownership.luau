@@ -26,14 +26,30 @@ local function verify(self,r,proof)
         and type(proof.identity)=="string" and proof.identity~="" and proof.correlated==true
 end
 
-function Ownership:arrive(r,proof)
+local function bind(self,r,proof,expected,status)
     if not verify(self,r,proof) or self.handles[proof.handle] or self.identities[proof.identity] then return false end
     local b=self.ledger.bindings[r.ticket.memberId]
-    if b.status~="pending" or b.handle then return false end
+    if b.status~=expected or b.handle then return false end
     self.handles[proof.handle]=r
     self.identities[proof.identity]=r
     b.handle,b.identity=proof.handle,proof.identity
-    return self.ledger:update(r.ticket,"active")
+    return self.ledger:update(r.ticket,status)
+end
+
+function Ownership:arrive(r,proof)
+    return bind(self,r,proof,"pending","active")
+end
+
+-- A cancelled arrival can reserve its exact identity for disposal only.
+-- Keeping this separate from arrive means gameplay can never acquire it.
+function Ownership:retainForCleanup(r,proof)
+    return bind(self,r,proof,"retiring","retiring")
+end
+
+function Ownership:canRetire(r,proof)
+    if not verify(self,r,proof) or self.handles[proof.handle]~=r or self.identities[proof.identity]~=r then return false end
+    local b=self.ledger.bindings[r.ticket.memberId]
+    return b.status=="retiring" and b.handle==proof.handle and b.identity==proof.identity
 end
 
 function Ownership:write(r,proof,apply)

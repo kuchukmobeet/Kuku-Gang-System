@@ -69,11 +69,13 @@ local model="0x4BEC7AD8E68C98D3"
 local a,b,player=string.rep("a",16),string.rep("b",16),string.rep("p",16)
 local function harness(world,opts)
     local cfg=opts or {}
-    local n={count=0,releases=0,writes=0,results={},cfg=cfg}
+    local n={count=0,releases=0,writes=0,results={},cfg=cfg,deletes=0,frame=0,reads=0}
     local ids={
         ["VISE::_CREATE_PED_TRACKED"]="0x5649534554525031",
         ["VISE::_CREATE_RESULT"]="0x5649534554525231",
         ["VISE::_CREATE_RELEASE"]="0x5649534554525831",
+        ["PED::DELETE_PED"]="0x066C9A3A33F10EBF",
+        ["MISC::GET_FRAME_COUNT"]="0x030EFF3E882056A7",
     }
     function n.available() return true end
     function n.resolve(key)
@@ -89,6 +91,8 @@ local function harness(world,opts)
             return cfg.id or n.count
         elseif key=="VISE::_CREATE_RESULT" then
             assert(sig=="u32->i32,h")
+            n.reads+=1
+            if cfg.changedResult and n.reads>1 then return 2,b end
             local r=n.results[val]
             if not r then return 1,nil end
             return r[1],r[2]
@@ -98,9 +102,16 @@ local function harness(world,opts)
             return not cfg.releaseFailure
         elseif key=="STREAMING::HAS_MODEL_LOADED" then return not cfg.unloaded
         elseif key=="PLAYER::PLAYER_PED_ID" then return if cfg.noPlayer then nil else player
-        elseif key=="ENTITY::DOES_ENTITY_EXIST" then return not cfg.gone
+        elseif key=="ENTITY::DOES_ENTITY_EXIST" then return not cfg.gone and val~=n.absent
+        elseif key=="MISC::GET_FRAME_COUNT" then return n.frame
+        elseif key=="PED::IS_PED_IN_ANY_VEHICLE" then return cfg.vehicle==true
+        elseif key=="PED::DELETE_PED" then
+            n.deletes+=1
+            n.deleted=buffer.readstring(val,0,16)
+            if cfg.deleteError then error("ambiguous delete") end
+            return
         elseif key=="ENTITY::IS_ENTITY_A_PED" then return not cfg.other
-        elseif key=="PED::IS_PED_A_PLAYER" then return cfg.playerPed==true
+        elseif key=="PED::IS_PED_A_PLAYER" then return val==player or cfg.playerPed==true
         elseif key=="ENTITY::GET_ENTITY_MODEL" then return cfg.replacement or model
         elseif key=="ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT" then return not cfg.disowned end
         error("unexpected native")
@@ -111,6 +122,7 @@ local function harness(world,opts)
         return model
     end,function(h)
         if cfg.unknownLife then return nil end
+        if h==n.absent then return nil,if cfg.noReader then "unavailable" else "missing" end
         return cfg.reuse or ("instance-"..h)
     end)
     local req={def=world.state.records[AREA].data,sessionId=world.state.sessionId,watch={ready=true},
@@ -150,6 +162,7 @@ end)
 test("tracked-submission",function()
     local w=populated()
     for _,cfg in ipairs({{missing="VISE::_CREATE_RESULT"},{missing="VISE::_CREATE_RELEASE"},
+        {missing="PED::DELETE_PED"},{missing="MISC::GET_FRAME_COUNT"},{missing="PED::IS_PED_IN_ANY_VEHICLE"},
         {missing="VISE::_CREATE_PED_TRACKED"},{noPlayer=true},{unloaded=true}}) do
         local n,t=harness(w,cfg)
         n.allocate(1)
@@ -179,12 +192,107 @@ test("tracked-late",function()
     n.results[2]={3,nil}
     local _,reason=t:poll(tickets[1])
     equal("late-handle",a,t.byTicket[tickets[1]].handle)
-    equal("quarantine","late-result",reason)
+    equal("cleanup-only","cleanup-ready",reason)
     equal("no-late-write",false,t:write(tickets[1],n.apply))
     t:poll(tickets[2])
     equal("failed-freed",1,t.ledger.count)
     equal("release-both",2,n.releases)
     equal("zero-writes",0,n.writes)
+end)
+
+test("cancel-drain",function()
+    local n,t=harness(populated())
+    local ticket=n.allocate(1)[1]
+    equal("pending",nil,t:poll(ticket))
+    assert(t:cancel(ticket))
+    assert(t:cancel(ticket))
+    for _=1,12 do t:drain(ticket) end
+    equal("still-held",1,t.ledger.count)
+    equal("no-detach",0,n.releases)
+    equal("gameplay-blocked",false,t:write(ticket,n.apply))
+    n.results[1]={2,a}
+    local _,why=t:drain(ticket)
+    equal("ready","cleanup-ready",why)
+    equal("late-release",1,n.releases)
+    equal("no-bind","retiring",t.ledger.bindings[ticket.memberId].status)
+    equal("no-active",false,t:write(ticket,n.apply))
+    equal("guard-denied",0,t.guard.writes)
+    t:drain(ticket)
+    equal("one-delete",1,n.deletes)
+    equal("target",a,n.deleted)
+    n.absent=a
+    for _=1,10 do t:drain(ticket) end
+    equal("same-frame",1,t.byTicket[ticket].absent)
+    n.absent=nil
+    n.frame+=1
+    t:drain(ticket)
+    equal("reappearance",0,t.byTicket[ticket].absent)
+    n.absent=a
+    for i=1,5 do
+        n.frame+=1
+        local done=t:drain(ticket)
+        equal("retiring-"..i,if i==5 then true else nil,done)
+        equal("held-"..i,if i==5 then 0 else 1,t.ledger.count)
+    end
+    equal("revoked",false,t:cancel(ticket))
+    equal("stale",nil,t:drain(ticket))
+    equal("no-retry",1,n.deletes)
+    equal("no-writes",0,n.writes)
+    for _,map in ipairs({t.byId,t.byTicket,t.guard.handles,t.guard.identities,t.guard.requests,t.ledger.bindings}) do
+        equal("empty",nil,next(map))
+    end
+    local second=n.allocate(1)[1]
+    equal("capacity-reused",ticket.memberId,second.memberId)
+    assert(t:cancel(second))
+    n.results[2]={3,nil}
+    t:drain(second)
+    equal("rejection",0,t.ledger.count)
+    equal("no-cleanup-for-rejection",1,n.deletes)
+end)
+
+test("cancel-uncertain",function()
+    for _,mode in ipairs({"regression","still-present"}) do
+        local n,t=harness(populated())
+        local ticket=n.allocate(1)[1]
+        assert(t:cancel(ticket))
+        n.results[1]={2,a}
+        t:drain(ticket)
+        t:drain(ticket)
+        if mode=="regression" then n.absent=a end
+        for i=1,155 do
+            n.frame=if mode=="regression" and i==3 then 1 else i
+            t:drain(ticket)
+        end
+        equal(mode.."-held",1,t.ledger.count)
+        equal(mode.."-quarantined","quarantined",t.byTicket[ticket].status)
+        equal(mode.."-no-retry",1,n.deletes)
+    end
+    for _,mode in ipairs({"player","disowned","changedResult","vehicle","releaseFailure","lost",
+        "unknown","world","generation","deleteError","noReader","pollFailure","missingDelete"}) do
+        local n,t=harness(populated())
+        local ticket=n.allocate(1)[1]
+        assert(t:cancel(ticket))
+        n.cfg[mode]=true
+        if mode=="pollFailure" then
+            n.cfg.error="VISE::_CREATE_RESULT"
+            t:drain(ticket)
+            n.cfg.error=nil
+        end
+        n.results[1]={if mode=="unknown" then 0 else 2,if mode=="player" then player else a}
+        t:drain(ticket)
+        if mode=="lost" then n.cfg.disowned=true end
+        if mode=="world" then t.world=World.reopen(t.world:save()) end
+        if mode=="generation" then n.cfg.reuse="changed" end
+        if mode=="missingDelete" then n.cfg.missing="PED::DELETE_PED" end
+        t:drain(ticket)
+        if mode=="noReader" then n.absent=a end
+        for i=1,8 do n.frame=i t:drain(ticket) end
+        equal(mode.."-no-gameplay",false,t:write(ticket,n.apply))
+        equal(mode.."-held",1,t.ledger.count)
+        equal(mode.."-failed-closed","quarantined",t.byTicket[ticket].status)
+        equal(mode.."-deletes",if mode=="deleteError" or mode=="noReader" then 1 else 0,n.deletes)
+        equal(mode.."-release",if mode=="unknown" then 0 else 1,n.releases)
+    end
 end)
 
 test("tracked-proof",function()
@@ -323,6 +431,35 @@ local function probeFixture(mode)
     end
     return f
 end
+
+test("cancel-bundle",function()
+    for _,pair in ipairs({false,true}) do
+        local f=probeFixture("ok")
+        local raw=f.native.call
+        local first,reply,frame={},nil,0
+        f.native.call=function(name,sig,h,...)
+            if name=="MISC::GET_FRAME_COUNT" then return frame end
+            if name=="VISE::_CREATE_RESULT" and not first[h] then first[h]=true return 1,nil end
+            return raw(name,sig,h,...)
+        end
+        f.events={
+            on=function(_,fn) reply=fn end,
+            emit=function(_,key)
+                local h=string.rep(string.char(tonumber(key:sub(9,10),16)),16)
+                local token=if f.targets[h] then "missing" elseif h==player then "0001:001" elseif h==a then "0002:001" else "0003:001"
+                reply(key..":"..token)
+            end
+        }
+        runCancellation(f,true,pair)
+        for i=1,50 do frame=i f.tick(0.03) end
+        f.unload("reload")
+        local n=if pair then 2 else 1
+        equal("final",string.format("[KukuCancel] drained issued=%d released=%d deletes=%d gameplay=0 slots=0 requests=0 tickets=0 guard=0 handles=0 tokens=0",n,n,n),f.logs[#f.logs])
+        equal("submitted",n,f.submitted)
+        equal("actual releases",n,f.freed)
+        equal("actual deletes",n,f.deleted)
+    end
+end)
 
 test("live-probe-guard",function()
     local off=probeFixture("ok")

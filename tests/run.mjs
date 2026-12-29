@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { extract, readParts, rejectionTests, revision } from './fixtures.mjs'
 import { cold } from './cold.mjs'
 import { soak } from './soak.mjs'
+import { cancellationBundle } from '../experiments/cancellation/bundle.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
@@ -30,7 +31,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
-  'generation-reader', 'generation-probe']
+  'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -105,6 +106,8 @@ function session(data, instrument) {
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
+      const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
+      appendFileSync(entry, '\nlocal function runCancellation(vise, armed, pair)\n'+assembled+'\nend\n')
       check('probe-disarmed', true, ownership.includes('local armed = false'))
       const witness = read(join(root, 'experiments', 'lifetime', 'witness.luau'))
       appendFileSync(entry, '\nlocal function runWitness(vise, Generation)\n' + witness + '\nend\n')

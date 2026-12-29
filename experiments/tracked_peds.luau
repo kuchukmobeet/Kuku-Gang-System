@@ -1,4 +1,4 @@
--- Phase 9 contract experiment. Loaded only by the offline harness.
+-- Phase 9 experiment. Used by the offline harness and isolated live test bundle.
 -- No native dispatch on import. Do not install as a loose game script.
 local Ownership = require("@/ownership")
 local Tracked = {}
@@ -11,6 +11,9 @@ local required = {
     [create] = "0x5649534554525031",
     [result] = "0x5649534554525231",
     [release] = "0x5649534554525831",
+    ["PED::DELETE_PED"] = "0x066C9A3A33F10EBF",
+    ["MISC::GET_FRAME_COUNT"] = "0x030EFF3E882056A7",
+    ["PED::IS_PED_IN_ANY_VEHICLE"] = true,
     ["PLAYER::PLAYER_PED_ID"] = true,
     ["ENTITY::DOES_ENTITY_EXIST"] = true,
     ["ENTITY::IS_ENTITY_A_PED"] = true,
@@ -127,7 +130,14 @@ end
 function Tracked:cancel(ticket)
     local entry=self.byTicket[ticket]
     if not entry then return false end
-    hold(self,entry,"cancelled")
+    if entry.cancelled then return true end
+    if entry.status~="pending" or not entry.id or self.byId[entry.id]~=entry then
+        if entry.status=="active" then hold(self,entry,"cancelled") end
+        return false
+    end
+    if not self.ledger:update(ticket,"retiring") then return false end
+    entry.cancelled=true
+    entry.status="cancelling"
     return true
 end
 
@@ -146,9 +156,15 @@ function Tracked:poll(ticket)
     end
     if state==1 then return nil,e.reason or "pending" end
     if state~=2 and state~=3 then return hold(self,e,"invalid-result") end
+    local cleanupProof
     if state==2 then
-        if not present(self.native,h) then return hold(self,e,"invalid-handle") end
         e.handle=h
+        if e.status=="cancelling" and present(self.native,h) then
+            -- Capture proof before relinquishing the only request-specific link.
+            local checked,p=pcall(proof,self,e)
+            local read,code,again=pcall(self.native.call,result,"u32->i32,h",e.id)
+            if checked and p and read and code==2 and again==h then cleanupProof=p end
+        end
     end
     local called,released=pcall(self.native.call,release,"u32->b",e.id)
     self.byId[e.id]=nil
@@ -157,15 +173,83 @@ function Tracked:poll(ticket)
         return hold(self,e,"release-uncertain")
     end
     if state==3 then
-        self.guard:stop(e.request,"retired")
+        if not self.guard:stop(e.request,"retired") then return hold(self,e,"ledger-conflict") end
         self.byTicket[ticket]=nil
         return nil,"creation-failed"
+    end
+    if not present(self.native,h) then return hold(self,e,"invalid-handle") end
+    if e.status=="cancelling" then
+        if self.blocked or not cleanupProof or not self.guard:retainForCleanup(e.request,cleanupProof) then
+            return hold(self,e,"cleanup-unproven")
+        end
+        e.status="cleanup-ready"
+        return nil,"cleanup-ready"
     end
     if e.status~="pending" then return hold(self,e,"late-result") end
     local read,p=pcall(proof,self,e)
     if not read or not p or not self.guard:arrive(e.request,p) then return hold(self,e,"identity-unproven") end
     e.status="active"
     return true
+end
+
+-- Never call a gameplay callback on a cancelled result. Only this exact
+-- DELETE_PED may run, once, after revalidation following terminal release.
+local function retire(self,e)
+    local n,h=self.native,e.handle
+    local p=proof(self,e)
+    if not p or not self.guard:canRetire(e.request,p)
+        or n.call("PED::IS_PED_A_PLAYER","h->b",e.player)~=true
+        or n.call("PED::IS_PED_IN_ANY_VEHICLE","h,b,b,b->b",h,false,false,false)~=false
+        or n.resolve("PED::DELETE_PED")~="0x066C9A3A33F10EBF"
+        or n.resolve("MISC::GET_FRAME_COUNT")~="0x030EFF3E882056A7" then return false end
+    local handle=buffer.create(16)
+    buffer.writestring(handle,0,h,16)
+    e.status,e.absent,e.deleteIssued="confirming",0,true
+    n.call("PED::DELETE_PED","buf->",handle)
+    return true
+end
+
+local function absent(self,e)
+    local n=self.native
+    if n.call("PLAYER::PLAYER_PED_ID","->h")~=e.player
+        or n.call("ENTITY::DOES_ENTITY_EXIST","h->b",e.player)~=true
+        or self.lifetime(e.player)~=e.playerStamp then return nil end
+    local frame=n.call("MISC::GET_FRAME_COUNT","->i32")
+    if type(frame)~="number" or frame%1~=0 or frame<0 or (e.frame and frame<e.frame) then return nil end
+    if frame==e.frame then return false end
+    -- Bound observation after deletion. Never retry an ambiguous native write.
+    e.samples=(e.samples or 0)+1
+    if e.samples>150 then return nil end
+    e.frame=frame
+    local live=n.call("ENTITY::DOES_ENTITY_EXIST","h->b",e.handle)
+    local id,why=self.lifetime(e.handle)
+    if live==false and id==nil and why=="missing" then
+        e.absent+=1
+    elseif live==true and id and self.guard.identities[id]==e.request then
+        e.absent=0
+    else
+        return nil
+    end
+    return e.absent>=5
+end
+
+function Tracked:drain(ticket)
+    local e=self.byTicket[ticket]
+    if not e or not e.cancelled then return nil,"not-cancelled" end
+    if e.id and self.byId[e.id]==e then return self:poll(ticket) end
+    if e.status~="cleanup-ready" and e.status~="confirming" then return nil,e.reason or "blocked" end
+    if self.blocked or self.world.state.sessionId~=self.session then return hold(self,e,"context-lost") end
+    if e.status=="cleanup-ready" then
+        local ok,issued=pcall(retire,self,e)
+        if not ok or not issued then return hold(self,e,"retirement-unproven") end
+        return nil,"delete-issued"
+    end
+    local ok,done=pcall(absent,self,e)
+    if not ok or done==nil then return hold(self,e,"absence-unknown") end
+    if not done then return nil,"confirming" end
+    if not self.guard:stop(e.request,"retired") then return hold(self,e,"ledger-conflict") end
+    self.byTicket[ticket]=nil
+    return true,"retired"
 end
 
 function Tracked:write(ticket,apply)
