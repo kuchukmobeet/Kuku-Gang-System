@@ -4,7 +4,7 @@ local Ownership={}
 Ownership.__index=Ownership
 
 function Ownership.new(ledger,session)
-    return setmetatable({ledger=ledger,session=session,requests={},handles={},writes=0},Ownership)
+    return setmetatable({ledger=ledger,session=session,requests={},handles={},identities={},writes=0},Ownership)
 end
 
 function Ownership:begin(ticket,model,generation)
@@ -23,20 +23,21 @@ local function verify(self,r,proof)
         and proof and proof.token==r and proof.member==t.memberId and proof.model==r.model
         and proof.generation==r.generation and proof.session==self.session and proof.exists==true
         and proof.handle and proof.player and proof.handle~=proof.player and proof.isPlayer==false
-        and proof.identity~=nil and proof.correlated==true
+        and type(proof.identity)=="string" and proof.identity~="" and proof.correlated==true
 end
 
 function Ownership:arrive(r,proof)
-    if not verify(self,r,proof) or self.handles[proof.handle] then return false end
+    if not verify(self,r,proof) or self.handles[proof.handle] or self.identities[proof.identity] then return false end
     local b=self.ledger.bindings[r.ticket.memberId]
     if b.status~="pending" or b.handle then return false end
     self.handles[proof.handle]=r
+    self.identities[proof.identity]=r
     b.handle,b.identity=proof.handle,proof.identity
     return self.ledger:update(r.ticket,"active")
 end
 
 function Ownership:write(r,proof,apply)
-    if not verify(self,r,proof) or self.handles[proof.handle]~=r then return false end
+    if not verify(self,r,proof) or self.handles[proof.handle]~=r or self.identities[proof.identity]~=r then return false end
     local b=self.ledger.bindings[r.ticket.memberId]
     if b.status~="active" or b.handle~=proof.handle or b.identity~=proof.identity then return false end
     self.writes+=1
@@ -52,6 +53,7 @@ function Ownership:stop(r,result)
         return false
     end
     if b.handle then self.handles[b.handle]=nil end
+    if b.identity then self.identities[b.identity]=nil end
     self.requests[r.ticket.memberId]=nil
     return self.ledger:update(r.ticket,"departed")
 end

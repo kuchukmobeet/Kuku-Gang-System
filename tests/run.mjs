@@ -29,7 +29,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'editor-geometry', 'editor-invalid', 'editor-profiles', 'editor-offline', 'editor-reload', 'editor-conflict', 'editor-create',
   'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
-  'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe']
+  'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
+  'generation-reader', 'generation-probe']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -102,10 +103,14 @@ function session(data, instrument) {
       cpSync(join(root, 'experiments', 'tracked_peds.luau'), join(lib, 'tracked_peds.luau'))
       const probe = read(join(root, 'experiments', 'tracked_capabilities.luau'))
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
+      cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       check('probe-disarmed', true, ownership.includes('local armed = false'))
-      appendFileSync(entry, '\nlocal function runOwnershipProbe(vise, armed, pair)\n' +
-        ownership.replace('local armed = false', '').replace('local pair = false', '') + '\nend\n')
+      const witness = read(join(root, 'experiments', 'lifetime', 'witness.luau'))
+      appendFileSync(entry, '\nlocal function runWitness(vise, Generation)\n' + witness + '\nend\n')
+      appendFileSync(entry, '\nlocal function runOwnershipProbe(vise, armed, pair, lifetime, publish)\n' +
+        ownership.replace('local armed = false', '').replace('local pair = false', '')
+          .replace('local lifetime = nil', '').replace('local publish = false', '') + '\nend\n')
       const stream = read(join(root, 'experiments', 'capability_probe.luau'))
       appendFileSync(entry, '\nlocal function runStreamProbe(vise, require)\n' + stream + '\nend\n')
       const bindings = {

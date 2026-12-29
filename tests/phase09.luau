@@ -15,7 +15,7 @@ end
 test("ownership",function()
     local g,a,b,p=guarded()
     for key,value in pairs({token=b,member="ambient",model="other",generation=2,session={},exists=false,
-        isPlayer=true,player="h",correlated=false}) do
+        isPlayer=true,player="h",identity="",correlated=false}) do
         local bad=table.clone(p)
         bad[key]=value
         equal(key,false,g:arrive(a,bad))
@@ -28,6 +28,8 @@ test("ownership",function()
     local other=table.clone(p)
     other.token,other.member=b,b.ticket.memberId
     equal("unique",false,g:arrive(b,other))
+    other.handle="another"
+    equal("lifetime-alias",false,g:arrive(b,other))
     local calls=0
     local function apply() calls+=1 end
     p.identity="reused"
@@ -42,6 +44,7 @@ test("ownership",function()
     equal("retired",true,g:stop(a,"retired"))
     equal("late",false,g:write(a,p,apply))
     equal("released",nil,next(g.handles))
+    equal("lifetime-released",nil,next(g.identities))
 end)
 
 test("quarantine",function()
@@ -256,6 +259,7 @@ local function probeFixture(mode)
     f.log=function(s) table.insert(f.logs,s) end
     local polls,hash=0,nil
     local sites={}
+    local subjects={a,b,string.rep("c",16),string.rep("d",16)}
     f.targets={}
     function n.call(key,sig,h,...)
         if key=="PLAYER::PLAYER_PED_ID" then return player end
@@ -286,11 +290,12 @@ local function probeFixture(mode)
         if key=="STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED" then f.streams+=1 return end
         if key=="VISE::_CREATE_PED_TRACKED" then
             f.submitted+=1
-            sites[if f.submitted==1 then a else b]={...}
+            sites[subjects[f.submitted]]={...}
             return if mode=="duplicate" then 7 else 6+f.submitted
         end
         if key=="VISE::_CREATE_RESULT" then
             polls+=1
+            if f.submitted>2 then return 2,subjects[h-6] end
             if f.submitted==2 then
                 if not f.first then f.first=h end
                 if mode=="collision" then return 2,b end
@@ -303,7 +308,7 @@ local function probeFixture(mode)
             if mode=="changed" and polls>2 then return 2,b end
             return 2,a
         end
-        if key=="VISE::_CREATE_RELEASE" then f.freed+=1 return h==7 or h==8 end
+        if key=="VISE::_CREATE_RELEASE" then f.freed+=1 return h>=7 and h<=6+f.submitted end
         if key=="ENTITY::GET_ENTITY_MODEL" then return if mode=="mismatch" then "other" else hash end
         if key=="ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT" then
             return mode~="unowned" and (mode~="lost" or polls<4)
@@ -357,6 +362,113 @@ test("pair-probe",function()
             equal("b-confirmed",true,f.targets[b])
             equal("all-released",true,string.find(f.logs[#f.logs],"submitted=2 held=0 deletes=2",1,true)~=nil)
             equal("absent",true,string.find(f.logs[#f.logs],"confirmed absent",1,true)~=nil)
+        end
+    end
+end)
+
+local Generation=require("@/generation")
+test("generation-reader",function()
+    local reply,mode,old
+    local read=Generation.new({
+        on=function(name,fn) assert(name=="kuku.generation.v1.reply") reply=fn end,
+        emit=function(name,key)
+            assert(name=="kuku.generation.v1.read" and #key==40)
+            if old then reply(old..":0001:001") end
+            old=key
+            if mode=="none" then return end
+            if mode=="throw" then error("unavailable") end
+            reply(key..":"..mode)
+            if mode=="duplicate" then reply(key..":0002:002") end
+        end,
+    })
+    mode="0002:001"
+    equal("fresh",mode,read(a))
+    for value,why in pairs({none="unavailable",throw="unavailable",duplicate="ambiguous",
+        missing="missing",["4000:001"]="malformed",["0001:400"]="malformed"}) do
+        mode=value
+        local token,reason=read(a)
+        equal("no-stale",nil,token)
+        equal("reason",why,reason)
+    end
+    local n,t=harness(populated())
+    local playerStamp="0000:001"
+    t.lifetime=function(h)
+        if h==player then return playerStamp end
+        return read(h)
+    end
+    mode="0012:001"
+    local ticket=n.allocate(1)[1]
+    n.results[1]={2,a}
+    equal("bound",true,t:poll(ticket))
+    equal("stable",true,t:write(ticket,n.apply))
+    mode="0012:002"
+    equal("same-handle-new-ped",false,t:write(ticket,n.apply))
+    mode="0012:001"
+    equal("never-revive",false,t:write(ticket,n.apply))
+    equal("one-write",1,n.writes)
+    local m,u=harness(populated())
+    u.lifetime=t.lifetime
+    local other=m.allocate(1)[1]
+    m.results[1]={2,b}
+    equal("second-bound",true,u:poll(other))
+    playerStamp="0000:002"
+    equal("same-player-handle-new-generation",false,u:write(other,m.apply))
+    equal("no-stale-write",0,m.writes)
+end)
+
+test("generation-probe",function()
+    local owner=probeFixture("ok")
+    local function reader(h)
+        if h==player then return "0000:001" end
+        if owner.targets[h] then return nil,"missing" end
+        return "0001:001"
+    end
+    local receive
+    owner.events={emit=function(name,hint)
+        assert(name=="kuku.lifetime.v1.sample")
+        receive(hint)
+    end}
+    runOwnershipProbe(owner,true,false,reader,true)
+    local function reloadWitness()
+        local w=probeFixture("ok")
+        w.native=owner.native
+        w.events={on=function(_,fn) receive=fn end}
+        runWitness(w,{new=function() return reader end})
+        return w
+    end
+    local first=reloadWitness()
+    for _=1,100 do owner.tick(0.033) first.tick() end
+    equal("observer-a","[KukuWitness A] verified 0001:001 tick=60",first.logs[#first.logs])
+    first.unload("reload")
+    local second=reloadWitness()
+    for _=1,100 do owner.tick(0.033) second.tick() end
+    equal("observer-b","[KukuWitness A] verified 0001:001 tick=60",second.logs[#second.logs])
+    equal("alive",0,owner.deleted)
+    for _=1,200 do owner.tick(0.033) second.tick() end
+    equal("observer-revoked",true,second.logs[#second.logs]:find("absent after",1,true)~=nil)
+    equal("owner-retired",1,owner.deleted)
+    equal("one-request",1,owner.submitted)
+    for _,mode in ipairs({"ok","lost","same-slot","same-token","no-player-token"}) do
+        local f=probeFixture("ok")
+        local function read(h)
+            if h==player then return if mode=="no-player-token" then nil else "0000:001" end
+            if f.targets[h] then return nil,"missing" end
+            if mode=="lost" and f.freed>=2 then return "0001:002" end
+            if mode=="same-slot" then return "0001:001" end
+            local index=h:byte()-97
+            local gen=if index<2 or mode=="same-token" then 1 else 2
+            return string.format("%04X:%03X",index%2+1,gen)
+        end
+        runOwnershipProbe(f,true,true,read)
+        for _=1,60 do f.tick(0.033) end
+        equal("no-early-delete",0,f.deleted)
+        for _=1,180 do f.tick(0.033) end
+        f.unload("reload")
+        equal(mode.."-released",f.submitted,f.freed)
+        equal(mode.."-deletes",if mode=="ok" then 4 elseif mode=="same-token" then 2 else 0,f.deleted)
+        if mode=="ok" then
+            equal("two-batches",2,f.streams)
+            equal("reuse",true,table.concat(f.logs," "):find("retired=4 absentTicks=5 reused=true",1,true)~=nil)
         end
     end
 end)

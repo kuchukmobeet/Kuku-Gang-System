@@ -2,6 +2,8 @@
 -- Leave disarmed on disk. Arm only a temporary copy in a verified game session.
 local armed = false
 local pair = false
+local lifetime = nil -- injected only in the disposable generation test bundle
+local publish = false -- single-subject read-only observer reload test
 if not armed then vise.log("[KukuOwner] disarmed") return end
 
 local api=vise.native
@@ -48,6 +50,9 @@ local state,age,stream,origin="check",0,false,nil
 local jobs,seen={},{}
 local absentTicks=0
 local timedOut,blocked=false,false
+local playerToken,round,samples=nil,1,0
+local retired,slots={},{}
+local reused=false
 local function unstream()
     if stream then
         stream=false
@@ -76,9 +81,9 @@ local function same(job)
     local status,again=call(result,"u32->i32,h",job.id)
     return status==2 and again==job.h
 end
-local function verify(job)
+local function verify(job,afterRelease)
     local h=job.h
-    if not valid(h) or not same(job) then return false,"invalid or changed result" end
+    if not valid(h) or (not afterRelease and not same(job)) then return false,"invalid or changed result" end
     local p=player()
     if not p or p~=origin or h==p then return false,"player changed or equal" end
     if exists(h)~=true then return false,"missing ped" end
@@ -87,12 +92,33 @@ local function verify(job)
     local isPlayer=call("PED::IS_PED_A_PLAYER","h->b",h)
     local hash=call("ENTITY::GET_ENTITY_MODEL","h->u64",h)
     local owner=call("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)
-    log(string.format("state=2 bytes=%d sameResult=true exists=true ped=%s player=%s model=%s owner=%s",
-        #h,tostring(ped),tostring(isPlayer),tostring(hash),tostring(owner)))
+    if not afterRelease then
+        log(string.format("state=2 bytes=%d sameResult=true exists=true ped=%s player=%s model=%s owner=%s",
+            #h,tostring(ped),tostring(isPlayer),tostring(hash),tostring(owner)))
+    end
     if isPlayer~=false or hash~=model or owner~=true or not foot(h) then
         return false,"ownership or body check failed"
     end
-    if pair then
+    if lifetime then
+        if lifetime(p)~=playerToken then return false,"player lifetime changed" end
+        local token=lifetime(h)
+        if not token or token==playerToken then return false,"unproven lifetime" end
+        if afterRelease then
+            if not job.released or token~=job.token then return false,"lifetime changed" end
+        else
+            local slot=token:sub(1,4)
+            local prior=slots[slot]
+            if prior then
+                if prior.round==round or prior.token==token then return false,"slot collision" end
+                reused=true
+                log("slot reuse old="..prior.token.." new="..token)
+            end
+            job.token,job.round=token,round
+            slots[slot]=job
+            log("round="..round.." id="..job.id.." token="..token)
+        end
+    end
+    if pair and not afterRelease then
         local x,y,z=coords(h)
         local pos=job.pos
         local d=(x-pos[1])^2+(y-pos[2])^2
@@ -121,7 +147,10 @@ local function retire(job)
     local h=job.h
     local handle=buffer.create(16)
     buffer.writestring(handle,0,h,16)
-    if not same(job) or player()~=origin or exists(h)~=true
+    if lifetime then
+        local ok,why=verify(job,true)
+        if not ok then blocked=true log(why) return end
+    elseif not same(job) or player()~=origin or exists(h)~=true
         or call("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)~=true then
         blocked=true
         log("lost identity")
@@ -137,8 +166,14 @@ local function tick(dt)
         if not api.available() or api.resolve(create)~="0x5649534554525031"
             or api.resolve(result)~="0x5649534554525231" or api.resolve(release)~="0x5649534554525831"
             or not api.resolve("PED::DELETE_PED") then return stop("unavailable") end
-        origin=player()
-        if not site(origin) then return stop("no safe candidate") end
+        local p=player()
+        if not site(p) then return stop("no safe candidate") end
+        if lifetime then
+            local token=lifetime(p)
+            if not token or (origin and (p~=origin or token~=playerToken)) then return stop("no stable player") end
+            playerToken=token
+        end
+        origin=p
         if call("STREAMING::IS_MODEL_VALID","u64->b",model)~=true then return stop("invalid model") end
         if call("STREAMING::IS_MODEL_A_PED","u64->b",model)~=true then return stop("unverified ped model") end
         call("STREAMING::REQUEST_MODEL","u64->",model)
@@ -185,7 +220,7 @@ local function tick(dt)
         end
         for _,job in ipairs(jobs) do
             if job.canRelease and not job.attempted then
-                if job.ready and not blocked and not timedOut then
+                if not lifetime and job.ready and not blocked and not timedOut then
                     -- The only permitted write is on the exact result in its first ready tick.
                     local ok,err=pcall(retire,job)
                     if not ok then blocked=true log("cleanup error "..tostring(err)) end
@@ -197,16 +232,57 @@ local function tick(dt)
         if waiting then return end
         unstream()
         for _,job in ipairs(jobs) do
-            if not job.deleted or not job.released then return stop("incomplete, quarantined") end
+            if blocked or timedOut or not job.ready or not job.released or (not lifetime and not job.deleted) then
+                return stop("incomplete, quarantined")
+            end
+        end
+        state,age=if lifetime then "observing" else "retiring",0
+    elseif state=="observing" then
+        for _,old in ipairs(retired) do
+            local current,why=lifetime(old.h)
+            if current or why~="missing" or exists(old.h)~=false then return stop("retired identity not absent") end
+        end
+        for _,job in ipairs(jobs) do
+            local ok,why=verify(job,true)
+            if not ok then return stop(why) end
+        end
+        samples+=1
+        if publish and samples%15==1 then
+            local job=jobs[1]
+            local bytes=""
+            for i=1,16 do bytes..=string.format("%02X",string.byte(job.h,i)) end
+            -- A hint for an independent reader. No control messages are accepted.
+            pcall(vise.events.emit,"kuku.lifetime.v1.sample",bytes..":"..job.token)
+        end
+        if samples<(if publish then 360 else 90) then return end
+        log("round="..round.." stableTicks="..samples.." retiredRejected="..#retired)
+        for _,job in ipairs(jobs) do
+            retire(job)
+            if blocked then return stop("retirement blocked") end
         end
         state,age="retiring",0
     elseif state=="retiring" then
         local absent=player()==origin
         for _,job in ipairs(jobs) do
             if exists(job.h)~=false then absent=false end
+            if lifetime then
+                local current,why=lifetime(job.h)
+                if current or why~="missing" then absent=false end
+            end
         end
         absentTicks=if absent then absentTicks+1 else 0
-        if absentTicks>=5 then return stop("confirmed absent 5 consecutive ticks") end
+        if absentTicks>=5 then
+            if lifetime then
+                for _,job in ipairs(jobs) do table.insert(retired,job) end
+                log("retired="..#retired.." absentTicks=5 reused="..tostring(reused))
+                if not publish and not reused and round<3 then
+                    jobs,round,samples,absentTicks={},round+1,0,0
+                    state,age="check",0
+                    return
+                end
+            end
+            return stop("confirmed absent 5 consecutive ticks")
+        end
         if age>=5 then stop("retirement unconfirmed") end
     end
 end
@@ -221,4 +297,4 @@ vise.on_unload(function(reason)
         if not job.released then log("unresolved at unload id="..job.id) end
     end
 end)
-log(if pair then "armed for one same-model pair" else "armed for one request")
+log(if lifetime then "generation check, three rounds maximum" elseif pair then "armed for one same-model pair" else "armed for one request")

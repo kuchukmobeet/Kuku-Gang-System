@@ -72,7 +72,9 @@ local function preflight(self,row)
     if not hash(model) or n.call("STREAMING::HAS_MODEL_LOADED","u64->b",model)~=true then return nil end
     local player=n.call("PLAYER::PLAYER_PED_ID","->h")
     if not present(n,player) or n.call("ENTITY::DOES_ENTITY_EXIST","h->b",player)~=true then return nil end
-    return model
+    local stamp=self.lifetime(player)
+    if type(stamp)~="string" or stamp=="" then return nil end
+    return model,player,stamp
 end
 
 -- Use as a Placement dispatch result. False guarantees no submission was attempted.
@@ -81,11 +83,11 @@ function Tracked:submit(ticket)
     if self.byTicket[ticket] then return nil,"duplicate-ticket" end
     local row=resident(self,ticket)
     if not row then return false,"ineligible" end
-    local ok,model=pcall(preflight,self,row)
+    local ok,model,player,stamp=pcall(preflight,self,row)
     if not ok or not model then return false,"unavailable" end
     local r=self.guard:begin(ticket,model,row.bindingGeneration)
     if not r then return nil,"reservation-conflict" end
-    local entry={request=r,status="pending",modelName=row.data.model}
+    local entry={request=r,status="pending",modelName=row.data.model,player=player,playerStamp=stamp}
     self.byTicket[ticket]=entry
     local p=ticket.position
     local sent,id=pcall(self.native.call,create,"u64,v3,f32->u32",model,p[1],p[2],p[3],ticket.headingRadians)
@@ -116,7 +118,8 @@ local function proof(self,e)
         or n.call("ENTITY::GET_ENTITY_MODEL","h->u64",h)~=r.model
         or n.call("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)~=true then return nil end
     local identity=self.lifetime(h)
-    if type(identity)~="string" or identity=="" then return nil end
+    if player~=e.player or self.lifetime(player)~=e.playerStamp or identity==e.playerStamp
+        or type(identity)~="string" or identity=="" then return nil end
     return {token=r,session=r.session,generation=r.generation,member=r.ticket.memberId,model=r.model,
         handle=h,identity=identity,player=player,correlated=true,exists=true,isPlayer=false}
 end
