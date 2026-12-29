@@ -1,6 +1,6 @@
 # Phase 9 · Proving who created a ped
 
-**Decision on 28 December 2026** — use a VISE tracked request for the initial binding. [Story mode tests](phase09.md#tracked-creation-in-story-mode) confirmed creation and immediate cleanup for one NPC and two identical models. Keep autonomous creation, preview and mutation disabled until lifetime identity and cleanup across VM loss are proven. The original director can select a bystander before calling our code. Its local request number cannot be used with the new result API.
+**Decision on 29 December 2026** — bind the exact result of a tracked request and check [pool generation](ped-lifetime.md) before later operations. Normal cleanup and replacement passed in story mode. Keep autonomous creation, preview and mutation disabled until cancellation and owning VM loss have safe cleanup. The original director can select a bystander. Its queue number is incompatible with tracked results.
 
 ## Host evidence
 
@@ -35,7 +35,7 @@ The original SDK already contained declarations for tracked creation. That expla
 
 ### Remaining gaps
 
-**Lifetime identity.** Polling a ready slot repeatedly returns the original handle. It cannot independently prove that a later entity still represents that creation. The experiment injects a separate lifetime value. A candidate live design is a per-creation marker on the exact confirmed entity, established once and read back before later work. VISE lists [entity decorator functions](https://github.com/letilav0/VISE/blob/v1.2.0/docs/re-shards/graphics-script-tasks-1.0.2.1.md#L525-L537). First verify script-local registration, marker isolation and disappearance on replacement. No marker is written here. An independently verified host lifetime token would also work. Neither a Lua table keyed by handle nor matching model and location suffices.
+**Lifetime identity.** Repeatedly polling a completed slot only returns the cached handle. The [generation test](ped-lifetime.md) independently verified a live incarnation after releasing that slot and rejected old handles during replacement. The current reader is specific to one build. Session boundaries, generation wrap, a real same-GUID collision and loss of the owning script require separate handling. No decorators were registered.
 
 **Late completion and reload.** The [public registration table](https://github.com/letilav0/VISE/blob/v1.2.0/core/src/tracked_spawn.cpp#L1138-L1185) omits the internal cancel handler. The inspected [production setup](https://github.com/letilav0/VISE/blob/v1.2.0/core/src/core_dll.cpp#L3136-L3158) does not assign the optional owner, epoch and cleanup callbacks. The [Luau convenience wrapper](https://github.com/letilav0/VISE/blob/v1.2.0/scripts/lib/vise_helpers.luau#L2022-L2095) releases on timeout. [Releasing pending work](https://github.com/letilav0/VISE/blob/v1.2.0/core/src/tracked_spawn.cpp#L1107-L1136) can lose the only way to identify a later arrival. Keep polling while the originating VM is alive. For production, require tested host-owned cleanup across VM loss or an independent persistent supervisor that drains outstanding requests in the same verified world. Never treat a script reload as proof of physical teardown.
 
@@ -51,4 +51,4 @@ The diagnostic reads each result again within the first ready tick, checks both 
 
 Check each request release, the shared model release call and five consecutive negative existence checks with the original player still present. End the test session if a result or cleanup remains uncertain. Never search for substitute peds or automatically retry an uncertain dispatch.
 
-Before enabling autonomous use, establish a lifetime check independent of the cached result. Verify cancellation, callback loss, world change, retirement and reload with a known cleanup path. Keep 09.17–18 open until the live ledger returns to baseline across these cases and continuity is verified.
+The [lifetime diagnostic](ped-lifetime.md#reproduction) extends the initial test with delayed cleanup and an independent observer. Verify cancellation, callback loss, world change and owning script reload with a known cleanup path before autonomous use. Keep 09.17–18 open until the live ledger returns to baseline across these cases and continuity is verified.

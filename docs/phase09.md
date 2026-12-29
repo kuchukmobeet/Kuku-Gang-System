@@ -1,6 +1,6 @@
 # Phase 9 · Live readiness
 
-**Live result** — A [tracked request](tracked-peds.md) identified its new NPC in story mode. A second test distinguished two NPCs of the same model. The package still blocks autonomous spawning and writes across ticks pending lifetime and reload tests.
+**Live result** — A [tracked request](tracked-peds.md) identifies a newly created NPC. [The lifetime test](ped-lifetime.md) verified that identity after request release, through slot reuse and across a read-only observer reload. The package still blocks autonomous live writes pending safe cancellation and recovery after owner loss.
 
 ## Test ledger
 
@@ -16,6 +16,8 @@
 | 2026-12-28 | Same host, native_input.dll excluded at startup | 1.0.2.1, KukuTracked v1, KukuModels v1, Kuku09 v2, KukuPause v1/v2 | Story mode autosave, (−2558.78, −5932.23, 3.40) | Position, terrain, clock and streaming | 10/10 names. Exact ground Z 2.37232 twice, navmesh ready. Model validated, streamed and released. Pause transition unverified. |
 | 2026-12-28 | Same story session | 1.0.2.1, KukuOwner single bab8d15 and pair 69be1cd | Targets below | Tracked creation and normal cleanup | Three requests, three positive owner checks, three deletes, zero request slots left held by the tests. |
 | 2026-12-28 | Windows VISE Offline Luau 0.1.0 | Kuku 69be1cd | Synthetic fixtures | Guard regression | 1,734 assertions per VM and 493 runner checks. Includes staggered results, swapped locations, duplicate IDs and duplicate handles. |
+| 2026-12-29 | Vodka Continued 1.1.3 Normal, VISE 1.2.0 | 1.0.2.1, KukuGeneration 0.1.0, Kuku 03c6c1f | Story mode autosave, points A and B in [lifetime results](ped-lifetime.md#story-mode-measurements) | Generation, reuse, observer reload | Five tracked peds, two slots reused with generation increments, 180 old-handle checks, five confirmed retirements, zero requests held. Owner remained live. |
+| 2026-12-29 | Windows VISE Offline Luau 0.1.0 and MSVC x64 | 03c6c1f, VISE 1.2.0 header | Synthetic fixtures | Lifetime guard | 1,779 assertions in each VM, 497 runner checks, native reader tests passed. Injected a same-handle replacement and player generation loss. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 

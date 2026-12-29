@@ -1,6 +1,6 @@
 # VISE research for Kuku Gang System
 
-**Phase 9 update, 28 December 2026** — VISE 1.2.0 on build 1.0.2.1 returned exact, script-owned handles for a single NPC and a same-model pair in story mode. All three passed guarded deletion and absence checks. The older director findings below concern the untracked path. See [live measurements](phase09.md#tracked-creation-in-story-mode) and [remaining lifetime and reload requirements](tracked-peds.md#remaining-gaps).
+**Phase 9 update, 29 December 2026** — On build 1.0.2.1, VISE 1.2.0 supplied [exact creation results](tracked-peds.md). An experimental, build-specific reader then verified [ped generation changes and a script observer reload](ped-lifetime.md). The older director findings below concern the untracked path. Cancellation and owner loss still need live verification.
 
 ## Scope and evidence
 

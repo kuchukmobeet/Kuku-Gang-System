@@ -21,6 +21,10 @@
 
 - [x] **09.07** Reserve a physical slot before creation. Free definite pre-queue failures and quarantine uncertain arrivals until confirmed retirement or teardown.
 - [x] **09.08** Validate member, request, model, session, generation and non-player identity before writing. Enforce one binding in each direction.
+  - [x] Verify a fresh lifetime reading after the creation request is released.
+  - [x] Replace same-model peds, observe actual pool slot reuse and reject both old handles.
+  - [x] Reload a read-only observer while the original owner remains active. Confirm the same NPC and its eventual disappearance.
+  - [x] Reject a synthetic identical handle with a different generation and deny a duplicate lifetime binding.
 - [ ] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
 - [ ] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
@@ -47,3 +51,4 @@
 | 09.04–09.08 follow-up | 850a2d0, clean Windows Offline, VISE 1.2.0 source and installed files | Tracked task correlation identified. Simulated reverse completion, cancellation, host loss and reuse passed. No live checks promoted. | [Protocol and outstanding gates](../tracked-peds.md) |
 | 09.02–03, 09.04–08 | 2026-12-28, Vodka Normal and VISE 1.2.0, target 1.0.2.1 | All ten names resolved in story mode. Exact ground and navigation queries succeeded. The original skater model failed validation. Offline tests exercised guard and streaming failures in two VMs. | [Session ledger](../phase09.md) and [ownership check](../tracked-peds.md#controlled-ownership-check) |
 | 09.02–03, 09.04–08, 09.17 | bab8d15 and 69be1cd, Vodka Normal, VISE 1.2.0, build 1.0.2.1 | Live no-spawn streaming and release passed. Single and same-model pair ownership and immediate cleanup passed. Pause transition, lifetime reuse, cancellation and reload remain open. | [Live results and offline failure cases](../phase09.md#tracked-creation-in-story-mode) |
+| 09.08, partial 09.17 | 03c6c1f, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Two slots changed generation on replacement. Observer reload preserved identity. Five confirmed deletions, no outstanding requests. Cancellation and owner loss remain open. | [Lifetime evidence and reproduction](../ped-lifetime.md) |
