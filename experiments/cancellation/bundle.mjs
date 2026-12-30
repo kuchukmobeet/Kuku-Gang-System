@@ -17,9 +17,12 @@ export function cancellationBundle(pair = false, recovery = false) {
   }
   const shared = read('../live_ownership').match(/^local api=vise\.native.*?(?=^local state,age)/ms)?.[0]
   if (!shared?.includes('local function site(') || shared.includes('vise.on_tick')) throw Error('Site helper changed')
-  const tag = recovery ? '[KukuRecovery]' : '[KukuCancel]'
+  const dual = recovery === 'dual'
+  if (dual && pair) throw Error('The keeper supports one reservation per run')
+  if (dual) parts.push('libs.keeper=(function()',read('../recovery/keeper'),'end)()')
+  const tag = dual ? '[KukuKeeper]' : recovery ? '[KukuRecovery]' : '[KukuCancel]'
   parts.push(shared.replace('[KukuOwner]',tag),
-    recovery ? read('../recovery/supervisor') : 'local supervisor=nil', read('run'))
+    recovery && !dual ? read('../recovery/supervisor') : 'local supervisor=nil', read('run'))
   return parts.join('\n')
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

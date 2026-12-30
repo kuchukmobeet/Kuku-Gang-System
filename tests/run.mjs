@@ -7,6 +7,7 @@ import { cold } from './cold.mjs'
 import { soak } from './soak.mjs'
 import { cancellationBundle } from '../experiments/cancellation/bundle.mjs'
 import { recoveryBundle } from '../experiments/recovery/bundle.mjs'
+import { keeperWatch } from './keeper_watch.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
@@ -32,7 +33,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
-  'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle', 'recovery-bundle', 'recovery-guard']
+  'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle', 'recovery-bundle', 'recovery-guard',
+  'dual-loss', 'dual-bundle', 'world-fence', 'transition-in-flight', 'save-reentry']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -103,6 +105,8 @@ function session(data, instrument) {
       cpSync(join(root, 'tests', 'fake.luau'), join(lib, 'fake.luau'))
       // Exercise the experimental transport only in disposable, instrumented VMs.
       cpSync(join(root, 'experiments', 'tracked_peds.luau'), join(lib, 'tracked_peds.luau'))
+      cpSync(join(root, 'experiments', 'recovery', 'keeper.luau'), join(lib, 'keeper.luau'))
+      cpSync(join(root, 'tests', 'tracked_fake.luau'), join(lib, 'tracked_fake.luau'))
       const probe = read(join(root, 'experiments', 'tracked_capabilities.luau'))
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
@@ -116,6 +120,14 @@ function session(data, instrument) {
         appendFileSync(entry, '\nlocal recovery_'+role+'=require("@/recovery_'+role+'")\n')
       }
       appendFileSync(entry, '\nlocal function runCancellation(vise, armed, pair)\n'+assembled+'\nend\n')
+      for (const role of ['keeper','issuer','supervisor']) {
+        const bundle = recoveryBundle(role,'dual','offline02')
+        if (role==='keeper') check('keeper-disarmed',true,bundle.includes('local armed = false'))
+        else check('client-no-dispatch',false,bundle.includes('vise.native'))
+        writeFileSync(join(lib,'dual_'+role+'.luau'),'return function(vise,armed)\n'+
+          bundle.replace('local armed = false','')+'\nend\n')
+        appendFileSync(entry,'\nlocal dual_'+role+'=require("@/dual_'+role+'")\n')
+      }
       check('probe-disarmed', true, ownership.includes('local armed = false'))
       const witness = read(join(root, 'experiments', 'lifetime', 'witness.luau'))
       appendFileSync(entry, '\nlocal function runWitness(vise, Generation)\n' + witness + '\nend\n')
@@ -156,7 +168,12 @@ function session(data, instrument) {
       check('host-errors', 0, hostErrors)
       return
     }
-    for (const name of cases) {
+    // Registration order differs from the manifest. Report the interrupted
+    // scenario before looking for unrelated cases that never got a tick.
+    const last = lines.findLast(line => line.startsWith('START '))?.slice(6)
+    const order = cases.includes(last) && !count('PASS ' + last)
+      ? [last, ...cases.filter(name => name !== last)] : cases
+    for (const name of order) {
       scenario = name
       const error = lines.find(line => line.startsWith('FAIL ' + name + ' '))
       if (error) {
@@ -206,6 +223,8 @@ try {
   for (const key of Object.keys(first)) check(key, true, first[key] === second[key])
   scenario = 'restart'
   cold({root, demo, data, literal, check})
+  scenario = 'keeper-watch'
+  await keeperWatch({root, demo, check})
   scenario = 'soak'
   soak({root, demo, check})
   console.log('PASS identical snapshots, facts, streams, Harbor selection, courtyard and residents across two fresh VMs. ' + assertions + ' runner assertions.')

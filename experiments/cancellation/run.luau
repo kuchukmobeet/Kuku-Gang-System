@@ -19,6 +19,8 @@ function native.call(name,sig,...)
     return call(name,sig,...)
 end
 local tracker=libs.tracked_peds.new({state=state},ledger,native,function() return model end,lifetime)
+local keeper=libs.keeper and libs.keeper.new(tracker,vise.exports,channel)
+local previous
 local phase,held,age,origin,originToken="check",false,0,nil,nil
 local jobs={}
 local function size(t)
@@ -28,6 +30,7 @@ local function size(t)
 end
 local function unstream()
     if not held then return end
+    if tracker.sealed then log("model lease quarantined") return end
     held=false
     local ok=pcall(call,"STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED","u64->",model)
     log("model release call="..tostring(ok))
@@ -67,6 +70,12 @@ local function submit()
     local tickets=ledger:allocate({req},count,function(point)
         return {status="exact",ground=true,z=point[3],floor=true,traversal=true}
     end,function(ticket)
+        if keeper then
+            local ok,why=keeper:submit(ticket)
+            if not ok then log("submission "..tostring(why)) return ok end
+            phase="custody"
+            return true
+        end
         local ok,id=tracker:submit(ticket)
         if not ok then log("submission "..tostring(id)) return ok end
         if supervisor then
@@ -86,7 +95,7 @@ local function submit()
         return true
     end)
     log("reserved="..#tickets.." outstanding="..size(tracker.byId).." releaseBeforeDrain="..released)
-    if #jobs==0 then finish("no request") end
+    if #jobs==0 and phase~="custody" then finish(if ledger.count>0 then "quarantined" else "no request") end
 end
 if supervisor then
     supervisor.listen(function()
@@ -119,6 +128,18 @@ local function tick(dt)
         end
     elseif phase=="waiting" then
         if age>120 then return finish("owner timeout") end
+    elseif phase=="custody" then
+        -- This single-world diagnostic has no save-change callback. Abort on
+        -- lost player continuity before reading any more tracked results.
+        if player()~=origin or lifetime(origin)~=originToken then
+            tracker.world.suspended=true
+        end
+        local status,detail=keeper:tick(age>=60)
+        local current=status.." "..tostring(detail)
+        if current~=previous then log(current) previous=current end
+        if status=="finished" or status=="quarantined" then
+            finish(if ledger.count==0 then "drained" else "quarantined")
+        end
     elseif phase=="watch" then
         if supervisor.lost() then
             phase="drain"

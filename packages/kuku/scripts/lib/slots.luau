@@ -31,15 +31,23 @@ function Slots:scan()
     return true
 end
 
+-- Kept outside serializable state. Even a suspend/resume entirely between
+-- two physical ticks must invalidate the previous association.
+local function detach(world)
+    if not world then return end
+    world.suspended = true
+    world.physicalEpoch = table.freeze({})
+end
+
 function Slots:suspend()
     self.suspended = true
-    if self.world then self.world.suspended = true end
+    detach(self.world)
     self.status = "association-unknown"
 end
 
 function Slots:activate(world, name, bank, sequence, status)
     local id = world.state.worldId
-    if self.world then self.world.suspended = true end
+    detach(self.world)
     self.world, self.name, self.bank, self.sequence = world, name, bank, sequence
     self.suspended, self.status = false, status
     self.attempts, self.age, self.dirty = 0, 0, bank == nil or status == "migrated"

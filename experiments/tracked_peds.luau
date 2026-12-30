@@ -41,7 +41,7 @@ end
 -- In particular, a cached result, a ticket ID or a model match is no lifetime check.
 function Tracked.new(world,ledger,native,modelHash,lifetime)
     return setmetatable({world=world,ledger=ledger,native=native,modelHash=modelHash,lifetime=lifetime,
-        session=world.state.sessionId,guard=Ownership.new(ledger,world.state.sessionId),
+        session=world.state.sessionId,epoch=world.physicalEpoch,guard=Ownership.new(ledger,world.state.sessionId),
         byId={},byTicket={},blocked=false},Tracked)
 end
 
@@ -60,6 +60,31 @@ local function hold(self,entry,reason)
     self.guard:stop(entry.request,"uncertain")
     entry.status,entry.reason="quarantined",reason
     return nil,reason
+end
+
+-- Once continuity is broken, old IDs may already refer to a new world.
+-- Seal the entire transport, including held results and pending deletions.
+function Tracked:current()
+    if self.sealed then return false end
+    local world=self.world
+    if not world.suspended and not world.physicalBlocked and world.state.sessionId==self.session
+        and world.physicalEpoch==self.epoch then return true end
+    self.sealed,self.blocked=true,true
+    for _,e in pairs(self.byTicket) do hold(self,e,"world-changed") end
+    return false
+end
+
+-- A trusted teardown observation for the original session is required.
+-- This discards bookkeeping only. Never poll, release or delete across saves.
+function Tracked:confirmTeardown(session,confirmed)
+    if not self.sealed or self.discarded or session~=self.session or confirmed~=true then return false end
+    for ticket,e in pairs(self.byTicket) do
+        if not self.guard:stop(e.request,"teardown") then return false end
+        self.byTicket[ticket]=nil
+    end
+    table.clear(self.byId)
+    self.discarded=true
+    return true
 end
 
 local function present(native,h)
@@ -83,11 +108,12 @@ end
 -- Use as a Placement dispatch result. False guarantees no submission was attempted.
 -- Nil leaves the physical reservation held even if native dispatch threw or returned zero.
 function Tracked:submit(ticket)
+    if not self:current() then return false,"world-changed" end
     if self.byTicket[ticket] then return nil,"duplicate-ticket" end
     local row=resident(self,ticket)
     if not row then return false,"ineligible" end
     local ok,model,player,stamp=pcall(preflight,self,row)
-    if not ok or not model then return false,"unavailable" end
+    if not ok or not model or not self:current() then return false,"unavailable" end
     local r=self.guard:begin(ticket,model,row.bindingGeneration)
     if not r then return nil,"reservation-conflict" end
     local entry={request=r,status="pending",modelName=row.data.model,player=player,playerStamp=stamp}
@@ -106,6 +132,7 @@ function Tracked:submit(ticket)
     end
     entry.id=id
     self.byId[id]=entry
+    if not self:current() then return nil,"world-changed" end
     return true,id
 end
 
@@ -128,6 +155,7 @@ local function proof(self,e)
 end
 
 function Tracked:cancel(ticket)
+    if not self:current() then return false end
     local entry=self.byTicket[ticket]
     if not entry then return false end
     if entry.cancelled then return true end
@@ -152,8 +180,9 @@ end
 function Tracked:poll(ticket,deferRelease)
     local e=self.byTicket[ticket]
     if not e or not e.id or self.byId[e.id]~=e then return nil,"not-pending" end
-    if self.world.state.sessionId~=self.session then return hold(self,e,"world-changed") end
+    if not self:current() then return nil,"world-changed" end
     local ok,state,h=pcall(self.native.call,result,"u32->i32,h",e.id)
+    if not self:current() then return nil,"world-changed" end
     if not ok then return hold(self,e,"poll-error") end
     if state==0 then
         self.byId[e.id]=nil
@@ -169,6 +198,7 @@ function Tracked:poll(ticket,deferRelease)
         if deferRelease and e.status=="pending" then
             -- Remember the first proven incarnation while the owner still holds the result.
             local checked,p=pcall(proof,self,e)
+            if not self:current() then return nil,"world-changed" end
             if checked and p and (not e.observed or (e.observed.handle==h and e.observed.identity==p.identity)) then
                 e.observed=p
                 return nil,"ready-held"
@@ -178,6 +208,7 @@ function Tracked:poll(ticket,deferRelease)
         if e.status=="cancelling" and present(self.native,h) then
             -- Capture proof before relinquishing the only request-specific link.
             local checked,p=pcall(proof,self,e)
+            if not self:current() then return nil,"world-changed" end
             local read,code,again=pcall(self.native.call,result,"u32->i32,h",e.id)
             if checked and p and read and code==2 and again==h
                 and (not e.observed or (e.observed.handle==h and e.observed.identity==p.identity)) then
@@ -185,8 +216,10 @@ function Tracked:poll(ticket,deferRelease)
             end
         end
     end
+    if not self:current() then return nil,"world-changed" end
     local called,released=pcall(self.native.call,release,"u32->b",e.id)
     self.byId[e.id]=nil
+    if not self:current() then return nil,"world-changed" end
     if not called or released~=true then
         self.blocked=true
         return hold(self,e,"release-uncertain")
@@ -206,6 +239,7 @@ function Tracked:poll(ticket,deferRelease)
     end
     if e.status~="pending" then return hold(self,e,"late-result") end
     local read,p=pcall(proof,self,e)
+    if not self:current() then return nil,"world-changed" end
     if not read or not p or (e.observed and (e.observed.handle~=h or e.observed.identity~=p.identity))
         or not self.guard:arrive(e.request,p) then return hold(self,e,"identity-unproven") end
     e.status="active"
@@ -222,6 +256,7 @@ local function retire(self,e)
         or n.call("PED::IS_PED_IN_ANY_VEHICLE","h,b,b,b->b",h,false,false,false)~=false
         or n.resolve("PED::DELETE_PED")~="0x066C9A3A33F10EBF"
         or n.resolve("MISC::GET_FRAME_COUNT")~="0x030EFF3E882056A7" then return false end
+    if not self:current() then return false end
     local handle=buffer.create(16)
     buffer.writestring(handle,0,h,16)
     e.status,e.absent,e.deleteIssued="confirming",0,true
@@ -254,17 +289,19 @@ local function absent(self,e)
 end
 
 function Tracked:drain(ticket)
+    if not self:current() then return nil,"world-changed" end
     local e=self.byTicket[ticket]
     if not e or not e.cancelled then return nil,"not-cancelled" end
     if e.id and self.byId[e.id]==e then return self:poll(ticket) end
     if e.status~="cleanup-ready" and e.status~="confirming" then return nil,e.reason or "blocked" end
-    if self.blocked or self.world.state.sessionId~=self.session then return hold(self,e,"context-lost") end
+    if self.blocked then return hold(self,e,"context-lost") end
     if e.status=="cleanup-ready" then
         local ok,issued=pcall(retire,self,e)
         if not ok or not issued then return hold(self,e,"retirement-unproven") end
         return nil,"delete-issued"
     end
     local ok,done=pcall(absent,self,e)
+    if not self:current() then return nil,"world-changed" end
     if not ok or done==nil then return hold(self,e,"absence-unknown") end
     if not done then return nil,"confirming" end
     if not self.guard:stop(e.request,"retired") then return hold(self,e,"ledger-conflict") end
@@ -273,9 +310,11 @@ function Tracked:drain(ticket)
 end
 
 function Tracked:write(ticket,apply)
+    if not self:current() then return false end
     local e=self.byTicket[ticket]
     if not e or e.status~="active" then return false end
     local ok,p=pcall(proof,self,e)
+    if not self:current() then return false end
     if not ok or not p then hold(self,e,"identity-lost") return false end
     local applied,value=self.guard:write(e.request,p,apply)
     if not applied or value~=true then hold(self,e,"write-unconfirmed") return false end
