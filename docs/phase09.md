@@ -22,6 +22,8 @@
 | 2026-12-29 | Windows VISE Offline Luau 0.1.0 | 5b9b8ff | Synthetic fixtures | Cancellation and failure paths | 1,900 assertions in each VM, 503 runner checks. Includes the assembled test script, failed releases, stale identity and ambiguous deletion. |
 | 2026-12-29 | Vodka Continued 1.1.3, VISE 1.2.0 | 1.0.2.1, KukuGeneration 0.1.0, KukuRecovery e5704ed | Story autosave, (−2558.16, −5935.67, 2.29) | Issuer replacement, removal and tick failure | Six registered IDs recovered. Two pending after reload, two ready after reload, one active after removal and one stalled issuer. No unconfirmed writes, duplicate bindings or residual reservations. [09.17 evidence](ped-recovery.md#story-mode-results) |
 | 2026-12-29 | Windows VISE Offline Luau 0.1.0 | e5704ed | Synthetic fixtures | Recovery | 2,003 assertions per VM and 513 runner checks. Five scenarios, plus identity, generation, session, result and ownership changes. |
+| 2026-12-30 | Tequila Native 1.0.0, VISE 1.2.0 | 1.0.2.1, KukuField1 97fa190 | Background session, stable position (−2352.71, −5522.37, 7.02) | Read-only position, clock, terrain and navigation | [12 samples](phase09-field.md#background-observations). Exact ground and navmesh available. No visible pause transition or walkability test. |
+| 2026-12-30 | Windows VISE Offline Luau 0.1.0 | 97fa190 | Harbor fixtures | [Appearance, health, routines and return](phase09-field.md#offline-results) | 2,559 assertions per VM and 581 runner checks. Injected game observations only. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 

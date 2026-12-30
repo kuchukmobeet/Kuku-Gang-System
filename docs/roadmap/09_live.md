@@ -12,6 +12,8 @@
 
 - [x] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
 - [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
+  - [x] Tequila Native. Record player position, both pause flags, timer, exact ground and local navmesh availability in a background session.
+  - [x] Offline. Reject missing world readiness, mixed sessions, stopped time, pause flags, missed terrain and unverified navigation.
 - [x] **09.03** Verify a model can stream and release without spawning. Capture explicit rejection, missing capability and timeout separately.
 - [x] **09.04** Inspect the actual creation path for a definitive handle or correlated completion token before any mutation. Document where correlation is established.
 - [x] **09.05** Test ambient same-model arrivals, missing player ID, handle reuse, duplicate callbacks and stale generations with a fake adapter first.
@@ -26,16 +28,24 @@
   - [x] Reload a read-only observer while the original owner remains active. Confirm the same NPC and its eventual disappearance.
   - [x] Reject a synthetic identical handle with a different generation and deny a duplicate lifetime binding.
 - [ ] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
+  - [x] Offline. Confirm a default and a model-specific outfit, check all five body slots and release owned resources on success, refusal and cancellation.
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
+  - [x] Offline. Deny late completions, retry on the same binding, verify prop retirement by absence and hold unresolved resources.
 - [ ] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
+  - [x] Offline. Compare requested and observed maximum and current health, suspend on clamping and verify activity restoration by readback.
 
 ## Living territory
 
 - [ ] **09.12** Test one verified location with multiple anchors, spacing, correct floor and a blocked placement. Record requested, pending, present and quarantined counts.
+  - [x] Offline. Reject a wrong floor and blocked traversal, allocate two spaced anchors and count pending, confirmed and quarantined bindings.
 - [ ] **09.13** Observe a bounded wander and authored route using actual progress and dwell. Exercise blocked paths, interrupted tasks and retry exhaustion.
+  - [x] Offline. Check observed progress, vertical separation, dwell, route reversal, bounded wander, combat interruption and finite retries.
 - [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
+  - [x] Offline. Match an existing seat by type, perform a solo activity, lose the seat and apply the declared skip fallback.
 - [ ] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
+  - [x] Offline. Reserve distinct slots, wait for both approaches and fresh facing confirmation, then release both slots on interruption or partial refusal.
 - [ ] **09.16** Test schedule changes and repeated entry and exit. Observe varied pauses and active movement, with no continuous task reissue.
+  - [x] Offline. Vary wander pauses, adjust the night target gradually and retire tasks on two exits without continuous reissue.
 
 ## Milestone proof
 
@@ -50,6 +60,7 @@
     - [x] Remove the owner after binding and host release. Revalidate the active identity and retire it without a second release.
     - [x] Stop the issuing tick immediately after registration. Detect a stalled heartbeat and drain the result without an unload notification.
 - [ ] **09.18** Leave and return during an active test event. Compare identities, appearance, observed state and elapsed time with the checkpoint.
+  - [x] Offline. Capture a tracked member in an active conflict, retire the original binding and compare identity, non-default look, last observation and elapsed time after reopening the checkpoint.
   - [x] Offline prerequisite. Remove both client scripts during a pending request and reload both after binding. Require an independent surviving keeper and verify one retirement using simulated game calls.
   - [x] Offline prerequisite. Suspend and resume between ticks, reopen a Kuku checkpoint, reuse the same request number and deny stale access.
   - [ ] Repeat the two-client loss checks with a confirmed NPC in an isolated story session. Record the state at the first tick after both clients leave.
@@ -68,3 +79,5 @@
 | 09.07–08, partial 09.17 | 5b9b8ff, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Single and concurrent pending cancellation passed twice. Six releases, six confirmed retirements, zero gameplay callbacks and empty final ledgers. The owner stayed loaded. | [Cancellation evidence and reproduction](../ped-cancellation.md) |
 | 09.17 | e5704ed, 2026-12-29, Vodka 1.1.3, VISE 1.2.0, game 1.0.2.1 | Six supervised recoveries, including two pending at replacement. Four replay attempts denied. Six releases, six verified retirements, no gameplay callbacks, duplicate bindings or residual ledger entries. Same world and surviving supervisor only. | [Results, limits and reproduction](../ped-recovery.md) |
 | 09.17 follow-up and 09.18 prerequisites | 96345c2, 2026-12-30, Windows x64, VISE Offline 0.1.0 | Both clients removed or replaced through the VISE watcher. Simulated retirement and Kuku checkpoint reentry passed. No live game or save tested. | [Keeper trials](../ped-recovery.md#two-client-loss-and-save-boundaries) |
+| 09.02 partial | 97fa190, 2026-12-30, Tequila Native 1.0.0, VISE 1.2.0, target 1.0.2.1 | Twelve read-only samples. Both flags stayed false. Exact ground and navmesh availability observed. Pause transitions and walkability remain open. | [Background observations](../phase09-field.md#background-observations) |
+| 09.02, 09.09–16, 09.18 prerequisites | 97fa190, 2026-12-30, Windows x64, VISE Offline 0.1.0 | Fourteen new scenarios. Two fresh VMs passed 2,559 assertions each and the runner passed 581 checks. No live capability enabled. | [Offline results and remaining checks](../phase09-field.md#offline-results) |
