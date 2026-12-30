@@ -50,6 +50,10 @@
     - [x] Remove the owner after binding and host release. Revalidate the active identity and retire it without a second release.
     - [x] Stop the issuing tick immediately after registration. Detect a stalled heartbeat and drain the result without an unload notification.
 - [ ] **09.18** Leave and return during an active test event. Compare identities, appearance, observed state and elapsed time with the checkpoint.
+  - [x] Offline prerequisite. Remove both client scripts during a pending request and reload both after binding. Require an independent surviving keeper and verify one retirement using simulated game calls.
+  - [x] Offline prerequisite. Suspend and resume between ticks, reopen a Kuku checkpoint, reuse the same request number and deny stale access.
+  - [ ] Repeat the two-client loss checks with a confirmed NPC in an isolated story session. Record the state at the first tick after both clients leave.
+  - [ ] Establish an independent game save transition and teardown signal before testing physical recovery across a story load.
 - [x] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
 
 ## Evidence log
@@ -63,3 +67,4 @@
 | 09.08, partial 09.17 | 03c6c1f, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Two slots changed generation on replacement. Observer reload preserved identity. Five confirmed deletions, no outstanding requests. The owner stayed loaded. | [Lifetime evidence and reproduction](../ped-lifetime.md) |
 | 09.07–08, partial 09.17 | 5b9b8ff, 2026-12-29, Vodka 1.1.3 Normal, VISE 1.2.0, game 1.0.2.1 | Single and concurrent pending cancellation passed twice. Six releases, six confirmed retirements, zero gameplay callbacks and empty final ledgers. The owner stayed loaded. | [Cancellation evidence and reproduction](../ped-cancellation.md) |
 | 09.17 | e5704ed, 2026-12-29, Vodka 1.1.3, VISE 1.2.0, game 1.0.2.1 | Six supervised recoveries, including two pending at replacement. Four replay attempts denied. Six releases, six verified retirements, no gameplay callbacks, duplicate bindings or residual ledger entries. Same world and surviving supervisor only. | [Results, limits and reproduction](../ped-recovery.md) |
+| 09.17 follow-up and 09.18 prerequisites | 96345c2, 2026-12-30, Windows x64, VISE Offline 0.1.0 | Both clients removed or replaced through the VISE watcher. Simulated retirement and Kuku checkpoint reentry passed. No live game or save tested. | [Keeper trials](../ped-recovery.md#two-client-loss-and-save-boundaries) |

@@ -1,5 +1,7 @@
 # VISE research for Kuku Gang System
 
+**30 December 2026 · Offline follow-up.** Two client VMs were removed or reloaded together through the VISE offline watcher. A third script retained the original reservation. [Keeper trials](ped-recovery.md#two-client-loss-and-save-boundaries) document the simulated NPC results. The tagged [script lifecycle API](https://github.com/letilav0/VISE/blob/v1.2.0/sdk/luau/vise.d.luau#L9077-L9106) distinguishes reload, removal and shutdown. None of these proves that a story save has changed or an old NPC has disappeared. Keep physical gameplay disabled until that boundary is independently observable.
+
 **Phase 9 update, 29 December 2026** — On build 1.0.2.1, VISE 1.2.0 supplied [exact creation results](tracked-peds.md). An experimental, build-specific reader then verified [ped generation changes and a script observer reload](ped-lifetime.md). The older director findings below concern the untracked path. [Pending cancellation](ped-cancellation.md) passed in story mode with an active owner. The 1.2.1 source still omits public cancellation. A [surviving supervisor](ped-recovery.md) recovered six requests after loss of the issuing script. Recovery across loss of the supervisor or a change of world remains unverified.
 
 ## Scope and evidence

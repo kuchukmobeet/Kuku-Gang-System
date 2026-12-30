@@ -46,3 +46,34 @@ All six were pending at registration. Only 1 and 6 establish pending recovery **
 ## Production boundary
 
 The [offline suite](../tests/phase09.luau) also rejects changed worlds, resident generations, models, ownership, returned handles and live identities. No actual save switch occurred while a request was pending. This design requires the supervisor to survive and receive a valid ID. Failure between native dispatch and ID registration, loss of both VMs, host teardown and world transitions require independent handling. Keep autonomous creation and previews disabled. Never write live IDs or handles into a save or assume a replacement script has authority. Event reentry remains a separate 09.18 test.
+
+## Two-client loss and save boundaries
+
+**Offline evidence only.** On 30 December 2026, revision `96345c2` passed on Windows x64 with Node 24.24.0 and VISE Offline 0.1.0. Run `node tests/run.mjs` from the repository root. Two fresh sessions each passed 2,348 Luau assertions. The runner passed 541 checks including the cold restart, watcher and soak tests. No game installation or running game is needed.
+
+### Who can finish a request
+
+In this experiment the [keeper](../experiments/recovery/keeper.luau) is a separate VM that reserves, issues and tracks one creation. The issuer and supervisor roles each expose a heartbeat. They never receive a native request number or a handle. The keeper claims each heartbeat once before dispatch. Loss of either client revokes gameplay. A replacement starts unclaimed, and a stopped heartbeat expires after twelve unchanged samples. A 60-second diagnostic deadline is recorded separately from client loss.
+
+The [watcher harness](../tests/keeper_watch.mjs) starts three scripts and waits for the offline host to acknowledge the initial state. It changes both client files before advancing the next tick. The exports, unload notifications and VM replacements run in VISE. [Game responses](../tests/tracked_fake.luau) are simulated.
+
+| Exercise | Observed result |
+| --- | --- |
+| Remove both files while pending | Both exports disappeared. The simulated result arrived only after cancellation. One release and one confirmed retirement followed. |
+| Replace both files after binding | Both new clients reported unclaimed. Cleanup used the existing identity and never released the request a second time. |
+| Both runs | One submission, no gameplay writes, no second submission and empty placement, request, handle and identity ledgers. |
+| Missing client, stalled ticks, lost ownership or player continuity | The [in-process tests](../tests/phase09.luau) refused preflight, drained after the heartbeat grace period or retained uncertain capacity as appropriate. |
+
+The keeper must survive. Losing every VM, including the keeper, leaves no proven authority to resume a request. A new run must never search by model, adopt a matching numeric ID or infer teardown from missing exports.
+
+### Crossing a Kuku checkpoint
+
+[Slots](../packages/kuku/scripts/lib/slots.luau) now changes an in-memory marker on suspension. A resume between consecutive ticks cannot restore the old marker. [Tracked requests](../experiments/tracked_peds.luau) permanently reject the old association after a mismatch. An independent confirmation of teardown for the original session can then discard local bookkeeping without touching an entity. The marker stays outside serialized state.
+
+Tests cover pending, held, active, cancelling, retiring and deletion-confirmation states. Another test interrupts submission, result lookup or release. The checkpoint test reopens the same Kuku world, reuses a member ID, numeric request ID and simulated handle, and verifies that only the new ticket can control the new NPC. The test supplies teardown evidence explicitly.
+
+### Next live check
+
+Generate separate diagnostic files with `node experiments/recovery/bundle.mjs <role> dual <run> <new-file>` for roles `issuer`, `supervisor` and `keeper`. Use one fresh lowercase alphanumeric run label of 8–24 characters. The keeper is disarmed by default. The clients alone cannot dispatch a creation.
+
+Use the [isolated test prerequisites](ped-lifetime.md#reproduction) only in a dedicated session. Verify the generation reader on the exact host first. Let both clients tick before the keeper starts. Record the first loss observation and the final ledger. A deadline or a result already active at loss cannot count as pending recovery. Do not switch story saves during this experiment. The diagnostic checks player continuity but cannot reliably distinguish all story loads. A Kuku slot change alone does not certify GTA teardown, full VM loss or 09.18 event reentry.
