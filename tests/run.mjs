@@ -34,7 +34,10 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
   'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle', 'recovery-bundle', 'recovery-guard',
-  'dual-loss', 'dual-bundle', 'world-fence', 'transition-in-flight', 'save-reentry']
+  'dual-loss', 'dual-bundle', 'world-fence', 'transition-in-flight', 'save-reentry',
+  'field-samples', 'outfit-confirm', 'outfit-cancel', 'outfit-cleanup', 'prop-retire', 'attribute-readback',
+  'field-close', 'field-counts', 'route-progress', 'route-blocked', 'social-pair', 'object-loss', 'wander-schedule',
+  'field-return']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -110,6 +113,11 @@ function session(data, instrument) {
       const probe = read(join(root, 'experiments', 'tracked_capabilities.luau'))
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
+      // Keep scenario bodies in their own modules under VISE's per-source limit.
+      writeFileSync(join(lib,'field_tests.luau'),
+        'return function(test,equal,harness,a,b,populated,mutable,PATCHES,uniformPool,customized,' +
+        'site,route,aligned,windows,HARBOR,ground,startWar,war,operation)\n' +
+        read(join(root,'tests','field.luau')) + '\nend\n')
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
       for (const role of ['supervisor','owner','replacement']) {
@@ -145,7 +153,8 @@ function session(data, instrument) {
         check('literal-' + key, true, typeof value === 'string' ? /^[\w-]+$/.test(value) : Number.isSafeInteger(value))
         appendFileSync(entry, '\nlocal ' + key + ' = ' + JSON.stringify(value))
       }
-      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05', 'phase06', 'phase07', 'phase08', 'phase09', 'phase10', 'phase11'].map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
+      const scenarios = ['phase02', 'phase03', 'phase04', 'phase05', 'phase06', 'phase07', 'phase08', 'phase09', 'phase10', 'phase11']
+        .map(name => read(join(root, 'tests', name + '.luau'))).join('\n')
       appendFileSync(entry, '\nlocal POLICY = ' + literal(data.policy) + '\n')
       appendFileSync(entry, '\nlocal ROUTINE = ' + literal(data.events) + '\n')
       appendFileSync(entry, '\nlocal STANDARD = ' + literal(data.conflicts.conflictProfile) + '\n')

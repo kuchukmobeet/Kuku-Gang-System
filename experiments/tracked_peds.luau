@@ -309,13 +309,23 @@ function Tracked:drain(ticket)
     return true,"retired"
 end
 
-function Tracked:write(ticket,apply)
-    if not self:current() then return false end
+local function authorized(self,ticket)
+    if not self:current() then return nil end
     local e=self.byTicket[ticket]
-    if not e or e.status~="active" then return false end
+    if not e or e.status~="active" then return nil end
     local ok,p=pcall(proof,self,e)
-    if not self:current() then return false end
-    if not ok or not p then hold(self,e,"identity-lost") return false end
+    if not self:current() then return nil end
+    if not ok or not self.guard:canWrite(e.request,p) then return hold(self,e,"identity-lost") end
+    return e,p
+end
+
+function Tracked:owns(ticket)
+    return authorized(self,ticket)~=nil
+end
+
+function Tracked:write(ticket,apply)
+    local e,p=authorized(self,ticket)
+    if not e then return false end
     local applied,value=self.guard:write(e.request,p,apply)
     if not applied or value~=true then hold(self,e,"write-unconfirmed") return false end
     return true

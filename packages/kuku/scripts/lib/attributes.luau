@@ -5,7 +5,8 @@ Attributes.__index = Attributes
 -- The adapter has to prove ownership independently of placement and must
 -- confirm actual values. The package supplies no live adapter in Phase 04.
 function Attributes.new(world, ledger, adapter)
-    return setmetatable({world = world, ledger = ledger, adapter = adapter, overrides = {}, diagnostics = {}}, Attributes)
+    return setmetatable({world = world, ledger = ledger, adapter = adapter, overrides = {}, diagnostics = {},
+        epoch = world.physicalEpoch, readbacks = {}}, Attributes)
 end
 
 function Attributes:failure(ticket, reason)
@@ -15,6 +16,7 @@ function Attributes:failure(ticket, reason)
 end
 
 function Attributes:current(ticket)
+    if self.world.suspended or self.world.physicalBlocked or self.world.physicalEpoch ~= self.epoch then return nil end
     local state = self.world.state
     local row, binding = state.records[ticket.memberId], self.ledger.bindings[ticket.memberId]
     if ticket.sessionId ~= state.sessionId or not binding or binding.ticket ~= ticket or binding.status ~= "active"
@@ -79,11 +81,15 @@ function Attributes:health(ticket, mode)
 
     local partial = {status = "unknown", initialized = old.initialized, suspended = true}
     binding.healthSeen = true
+    local observed = {requestedMax = ai.maxHealth, requested = desired}
+    self.readbacks[ticket.memberId] = observed
     if call(self, ticket, row, "setMaximum", ai.maxHealth) ~= true then return record(partial, "maximum-write-failed") end
-    if call(self, ticket, row, "getMaximum") ~= ai.maxHealth then return record(partial, "maximum-unconfirmed") end
+    observed.maximum = call(self, ticket, row, "getMaximum")
+    if observed.maximum ~= ai.maxHealth then return record(partial, "maximum-unconfirmed") end
     partial.observedMax = ai.maxHealth
     if call(self, ticket, row, "setHealth", desired) ~= true then return record(partial, "health-write-failed") end
-    if call(self, ticket, row, "getHealth") ~= desired then return record(partial, "health-unconfirmed") end
+    observed.health = call(self, ticket, row, "getHealth")
+    if observed.health ~= desired then return record(partial, "health-unconfirmed") end
     return record({status = "confirmed", initialized = true, observedMax = ai.maxHealth, observed = desired})
 end
 
@@ -119,6 +125,9 @@ function Attributes:interrupt(ticket)
     if active ~= entry.activity then return true, "superseded" end
     if call(self, ticket, row, "setActivity", entry.previous) ~= true then
         return self:failure(ticket, "restore-failed")
+    end
+    if call(self, ticket, row, "getActivity") ~= entry.previous then
+        return self:failure(ticket, "restore-unconfirmed")
     end
     return true, "restored"
 end

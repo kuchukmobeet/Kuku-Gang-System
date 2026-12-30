@@ -72,8 +72,8 @@ local function harness(world,opts)
     local n,tracker=require("@/tracked_fake")(world,cfg,model,player,b)
     local req={def=world.state.records[AREA].data,sessionId=world.state.sessionId,watch={ready=true},
         members=Members.report(world.state,AREA).roster,live=true}
-    function n.allocate(count,dispatcher)
-        return tracker.ledger:allocate({req},count,ground,function(ticket) return (dispatcher or tracker):submit(ticket) end)
+    function n.allocate(count,dispatcher,probe)
+        return tracker.ledger:allocate({req},count,probe or ground,function(ticket) return (dispatcher or tracker):submit(ticket) end)
     end
     function n.apply(h)
         n.writes+=1
@@ -82,6 +82,9 @@ local function harness(world,opts)
     end
     return n,tracker
 end
+
+require("@/field_tests")(test,equal,harness,a,b,populated,mutable,PATCHES,uniformPool,customized,
+    site,route,aligned,windows,HARBOR,ground,startWar,war,operation)
 
 test("dual-loss",function()
     local Keeper=require("@/keeper")

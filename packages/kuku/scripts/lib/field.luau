@@ -1,0 +1,97 @@
+-- Session-local adapter boundary. No built-in game operations.
+local G = require("@/geometry")
+local Records = require("@/records")
+local Conflicts = require("@/conflicts")
+local Field = {}
+Field.__index = Field
+
+function Field.new(tracker, adapter)
+    return setmetatable({tracker = tracker, adapter = adapter}, Field)
+end
+
+-- A stopped clock, missing observation or fallback height cannot authorize
+-- placement. A visible pause flag takes precedence over an advancing timer.
+function Field.sample(previous, observation)
+    local o = observation or {}
+    local result = {pause = "unknown", status = "unknown", ready = false}
+    if o.clockPaused == true or o.pauseFlag == true then
+        result.pause = "paused"
+    elseif o.clockPaused == false and o.pauseFlag == false and previous
+        and Records.integer(previous.timer) and Records.integer(o.timer) and o.timer > previous.timer
+        and previous.session ~= nil and previous.session == o.session then
+        result.pause = "playing"
+    end
+    if not G.point(o.position) then return result end
+    if o.hit == true and G.finite(o.z) then
+        result.z, result.status, result.ground = o.z, "exact", true
+    elseif o.hit == false then
+        result.z, result.status = o.position[3], "fallback"
+    end
+    result.floor, result.traversal = o.floor == true, o.nav == true
+    result.ready = o.worldReady == true and result.pause == "playing" and result.status == "exact"
+        and result.floor and result.traversal
+    return result
+end
+
+function Field:read(ticket, operation, ...)
+    if not self.tracker:owns(ticket) then return nil end
+    local ok, value = pcall(self.adapter[operation], ticket, ...)
+    if ok and self.tracker:owns(ticket) then return value end
+    return nil
+end
+
+-- Explicit refusal is a known outcome. Exceptions and missing confirmation
+-- after dispatch are ambiguous and the tracker quarantines the binding.
+function Field:perform(ticket, operation, ...)
+    local fn = self.adapter[operation]
+    if type(fn) ~= "function" then return false end
+    local args, accepted = table.pack(...), nil
+    local confirmed = self.tracker:write(ticket, function(handle)
+        accepted = fn(ticket, handle, table.unpack(args, 1, args.n))
+        return type(accepted) == "boolean"
+    end)
+    return confirmed and accepted == true and self.tracker:owns(ticket)
+end
+
+-- Sample position and health together. A failed read cannot imply death.
+function Field:capture(ticket, conflictId)
+    local w = self.tracker.world
+    local state = w.state
+    if not state.conflictCursors[conflictId] then return false end
+    local sample = self:read(ticket, "snapshot")
+    if state ~= w.state or type(sample) ~= "table" or not G.point(sample.position)
+        or not Records.integer(sample.health) then return false end
+    local cmd = Conflicts.command(state, conflictId, "observe", {
+        member = ticket.memberId, at = state.clock.worldTimeMs, exists = true,
+        health = sample.health, position = sample.position,
+    })
+    return w:conflictObservation(cmd, self.tracker.ledger, ticket)
+end
+
+function Field:attributes()
+    local adapter = {owns = function(ticket) return self.tracker:owns(ticket) end}
+    for _, name in ipairs({"getHealth", "getMaximum", "getActivity"}) do
+        adapter[name] = function(ticket) return self:read(ticket, name) end
+    end
+    for _, name in ipairs({"setHealth", "setMaximum", "setActivity"}) do
+        adapter[name] = function(ticket, value) return self:perform(ticket, name, value) end
+    end
+    return self.tracker.world:attributes(self.tracker.ledger, adapter)
+end
+
+function Field:counts(territory, requested)
+    self.tracker:current()
+    local counts = {requested = requested, pending = 0, present = 0, quarantined = 0, retiring = 0}
+    for _, binding in pairs(self.tracker.ledger.bindings) do
+        if binding.ticket.territoryId == territory then
+            local key = if binding.status == "active" and self.tracker:owns(binding.ticket) then "present"
+                elseif binding.status == "pending" then "pending"
+                elseif binding.status == "retiring" then "retiring" else "quarantined"
+            counts[key] += 1
+        end
+    end
+    counts.shortfall = math.max(0, requested - counts.present - counts.pending)
+    return counts
+end
+
+return table.freeze(Field)

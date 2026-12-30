@@ -52,12 +52,16 @@ function Ownership:canRetire(r,proof)
     return b.status=="retiring" and b.handle==proof.handle and b.identity==proof.identity
 end
 
-function Ownership:write(r,proof,apply)
+function Ownership:canWrite(r,proof)
     if not verify(self,r,proof) or self.handles[proof.handle]~=r or self.identities[proof.identity]~=r then return false end
     local b=self.ledger.bindings[r.ticket.memberId]
-    if b.status~="active" or b.handle~=proof.handle or b.identity~=proof.identity then return false end
+    return b.status=="active" and b.handle==proof.handle and b.identity==proof.identity
+end
+
+function Ownership:write(r,proof,apply)
+    if not self:canWrite(r,proof) then return false end
     self.writes+=1
-    return pcall(apply,b.handle)
+    return pcall(apply,proof.handle)
 end
 
 function Ownership:stop(r,result)

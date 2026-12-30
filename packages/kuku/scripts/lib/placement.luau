@@ -83,7 +83,7 @@ function Placement.height(point, policy, observation, live)
     end
     if not G.finite(z) then return nil, "invalid-ground" end
     if live then
-        if not observation or observation.ground ~= true or observation.status ~= "exact"
+        if not observation or observation.ready == false or observation.ground ~= true or observation.status ~= "exact"
             or not G.finite(observation.z) or observation.z ~= z then return nil, "ground-unverified" end
         if observation.floor ~= true then return nil, "floor-unverified" end
         if observation.traversal ~= true then return nil, "path-unverified" end

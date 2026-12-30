@@ -213,14 +213,17 @@ function Activities:reserve(id, count)
         if self.objects[spot.objectId].kind == "decoration" then return nil, "props-disabled" end
         if not self.present[spot.objectId] then return nil, "object-unavailable" end
     end
-    local keys = {}
+    local keys, selected = {}, {}
     for _, slot in ipairs(spot.slots) do
         local key = self.def.id .. "/" .. id .. "/" .. slot.id
-        if not self.occupied[key] then table.insert(keys, key) end
+        if not self.occupied[key] then
+            table.insert(keys, key)
+            table.insert(selected, slot)
+        end
         if #keys == count then break end
     end
     if #keys < count then return nil, "occupied" end
-    local token = table.freeze({keys = table.freeze(keys), objectId = spot.objectId})
+    local token = table.freeze({keys = table.freeze(keys), slots = table.freeze(selected), objectId = spot.objectId})
     for _, key in ipairs(keys) do self.occupied[key] = token end
     self.claims[token] = true
     return token
