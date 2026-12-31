@@ -12,6 +12,9 @@
 
 - [x] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
 - [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
+  - [x] Tequila Native. Confirm a terrain miss below the porch and distinguish the fallback height from the exact floor.
+  - [x] Tequila Native. Observe a visible pause and resume and compare callback time with the game timer across a second pause.
+  - [x] Offline. Withhold placement and elapsed time on a long callback gap, then resume from a fresh game timer sample.
   - [x] Tequila Native. Record player position, both pause flags, timer, exact ground and local navmesh availability in a background session.
   - [x] Offline. Reject missing world readiness, mixed sessions, stopped time, pause flags, missed terrain and unverified navigation.
 - [x] **09.03** Verify a model can stream and release without spawning. Capture explicit rejection, missing capability and timeout separately.
@@ -28,15 +31,20 @@
   - [x] Reload a read-only observer while the original owner remains active. Confirm the same NPC and its eventual disappearance.
   - [x] Reject a synthetic identical handle with a different generation and deny a duplicate lifetime binding.
 - [ ] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
+  - [x] Tequila Native. Copy an observed model outfit into an isolated collection, poll both resources and compare all 42 item hashes before and after loading.
+  - [x] Offline. Accept reordered clothing, reject a changed item count or identity and keep the independent body checks.
   - [x] Offline. Confirm a default and a model-specific outfit, check all five body slots and release owned resources on success, refusal and cancellation.
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
+  - [x] Tequila Native. Cancel a pending outfit request and retry the same model and outfit. Reject the old poll token even when the handle is reused.
   - [x] Offline. Deny late completions, retry on the same binding, verify prop retirement by absence and hold unresolved resources.
 - [ ] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
+  - [x] Tequila Native. Read both current and maximum health on an existing non-player without changing either value.
   - [x] Offline. Compare requested and observed maximum and current health, suspend on clamping and verify activity restoration by readback.
 
 ## Living territory
 
 - [ ] **09.12** Test one verified location with multiple anchors, spacing, correct floor and a blocked placement. Record requested, pending, present and quarantined counts.
+  - [x] Tequila Native. Run the packaged allocator without spawning. Reject the occupied player position and duplicate anchor, reserve three spaced candidates and release all reservations.
   - [x] Offline. Reject a wrong floor and blocked traversal, allocate two spaced anchors and count pending, confirmed and quarantined bindings.
 - [ ] **09.13** Observe a bounded wander and authored route using actual progress and dwell. Exercise blocked paths, interrupted tasks and retry exhaustion.
   - [x] Offline. Check observed progress, vertical separation, dwell, route reversal, bounded wander, combat interruption and finite retries.
@@ -81,3 +89,5 @@
 | 09.17 follow-up and 09.18 prerequisites | 96345c2, 2026-12-30, Windows x64, VISE Offline 0.1.0 | Both clients removed or replaced through the VISE watcher. Simulated retirement and Kuku checkpoint reentry passed. No live game or save tested. | [Keeper trials](../ped-recovery.md#two-client-loss-and-save-boundaries) |
 | 09.02 partial | 97fa190, 2026-12-30, Tequila Native 1.0.0, VISE 1.2.0, target 1.0.2.1 | Twelve read-only samples. Both flags stayed false. Exact ground and navmesh availability observed. Pause transitions and walkability remain open. | [Background observations](../phase09-field.md#background-observations) |
 | 09.02, 09.09–16, 09.18 prerequisites | 97fa190, 2026-12-30, Windows x64, VISE Offline 0.1.0 | Fourteen new scenarios. Two fresh VMs passed 2,559 assertions each and the runner passed 581 checks. No live capability enabled. | [Offline results and remaining checks](../phase09-field.md#offline-results) |
+| 09.02, 09.09–12 partial | ab190a8, 2026-12-30, Tequila Native 1.0.0, VISE 1.2.0, target 1.0.2.1 | Visible menu and callback gap, ground miss, outfit reorder, reused request handle, health reads and dry placement. No member mutations. | [Field results and remaining proof](../phase09-tequila.md) |
+| 09.02, 09.09–12 regression | ab190a8, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two runs of 2,636 assertions and 591 runner checks. Lifetime reader compiled and passed synthetic checks. | [Reproduction and gate](../phase09-tequila.md#reproduction-and-remaining-gate) |

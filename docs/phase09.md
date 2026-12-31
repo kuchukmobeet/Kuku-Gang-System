@@ -1,5 +1,7 @@
 # Phase 9 · Live readiness
 
+**Latest Tequila checks** — [Pause timing, clothing resources and placement](phase09-tequila.md) cover a visible menu cycle, a live terrain miss, reordered clothing items, immediate handle reuse, health readback and a three-anchor dry run. The lifetime reader was unavailable on this host.
+
 **Live result** — A [tracked request](tracked-peds.md) identifies a newly created NPC. [The lifetime test](ped-lifetime.md) verified that identity after request release, through slot reuse and across a read-only observer reload. [Pending cancellation](ped-cancellation.md) passed while the owning script stayed loaded. A [separate supervisor](ped-recovery.md) then recovered pending, ready and active NPCs after issuer loss. Autonomous live writes remain disabled. These tests require an uninterrupted supervisor and a single loaded world.
 
 ## Test ledger
@@ -24,6 +26,8 @@
 | 2026-12-29 | Windows VISE Offline Luau 0.1.0 | e5704ed | Synthetic fixtures | Recovery | 2,003 assertions per VM and 513 runner checks. Five scenarios, plus identity, generation, session, result and ownership changes. |
 | 2026-12-30 | Tequila Native 1.0.0, VISE 1.2.0 | 1.0.2.1, KukuField1 97fa190 | Background session, stable position (−2352.71, −5522.37, 7.02) | Read-only position, clock, terrain and navigation | [12 samples](phase09-field.md#background-observations). Exact ground and navmesh available. No visible pause transition or walkability test. |
 | 2026-12-30 | Windows VISE Offline Luau 0.1.0 | 97fa190 | Harbor fixtures | [Appearance, health, routines and return](phase09-field.md#offline-results) | 2,559 assertions per VM and 581 runner checks. Injected game observations only. |
+| 2026-12-30 | Tequila Native 1.0.0, VISE 1.2.0 | 1.0.2.1, ab190a8 | Waterfront porch and ambient sample | [09.02 and 09.09–12](phase09-tequila.md) | Two pause cycles, 42 outfit items preserved through loading, two requests with identical handles, 150/150 health, three candidate anchors. No physical member created. |
+| 2026-12-31 | Windows VISE Offline Luau 0.1.0 and x64 MSVC | ab190a8 | Disposable fixtures | [Timing, wardrobe and diagnostic regressions](phase09-tequila.md#reproduction-and-remaining-gate) | 2,636 assertions per VM and 591 runner checks. Synthetic reader tests passed. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 
