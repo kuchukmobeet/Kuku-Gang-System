@@ -78,6 +78,10 @@ function UI:territoryMenu(ui)
         end
         if ui.slider_int then
             local p = d.population
+            local minimum, changedMin = ui.slider_int("Minimum members", p.min or 0, 0, p.target)
+            if changedMin then p.min = minimum end
+            local maximum, changedMax = ui.slider_int("Territory cap", p.max, p.target, math.max(128,p.max,p.target))
+            if changedMax then p.max = maximum end
             if p.composition then
                 local total = 0
                 for _, item in ipairs(p.composition) do
@@ -91,10 +95,6 @@ function UI:territoryMenu(ui)
                 if changed then p.target = value end
             end
         end
-        local capacity, overlaps = Territories.warnings(self.view, d)
-        ui.text("Anchor capacity " .. capacity .. " / Target " .. d.population.target)
-        if capacity < d.population.target then ui.text("Insufficient anchor capacity") end
-        for _, id in ipairs(overlaps) do ui.text("Activation overlaps " .. id) end
         for id, row in pairs(self.view.records) do
             if row.kind == "faction" and ui.button("Initial owner " .. id) then d.factionId = id end
         end

@@ -183,7 +183,11 @@ function Workshop.territory(self,ui)
     for i,w in ipairs(d.windows) do
         slider(ui,"Start minute "..i,w,"startMinute",0,1439,true)
         slider(ui,"End minute "..i,w,"endMinute",0,1439,true)
-        slider(ui,"Scheduled target "..i,w,"target",0,p.max,true)
+        ui.text("Schedule "..i.." / "..w.profile)
+        for _,profile in ipairs({"day","quiet","normal","busy"}) do
+            if ui.button("Schedule "..i.." "..profile) then w.profile=profile end
+        end
+        slider(ui,"Scheduled target "..i,w,"target",p.min or 0,p.max,true)
         if ui.button("Remove schedule "..i) then table.remove(d.windows,i) break end
     end
     local center=b.center
@@ -194,10 +198,32 @@ function Workshop.territory(self,ui)
     items(ui,d.routes,"route",{points={point(),point()},style="reverse"})
     items(ui,d.activitySpots,"spot",spot)
     if ui.button("Bounded wander") then d.roaming.mode,d.roaming.radius,d.roaming.routeId="bounded_wander",b.radius/2,nil end
+    if ui.button("Stay at activity spots") then d.roaming.mode,d.roaming.routeId="stationary",nil end
     for _,r in ipairs(d.routes) do
         if ui.button("Follow "..r.id) then d.roaming.mode,d.roaming.routeId="route",r.id end
     end
-    if ui.button("Reset territory") then self.draft=copy(self.originalDraft) Workshop.cancel(self) end
+    if ui.button("Reset territory") then self.draft=copy(self.originalDraft) Workshop.cancel(self) return end
+    local capacity,overlaps=Territories.warnings(self.view,d)
+    local peak=p.target
+    if p.composition or self.view.mappings[d.id] then
+        ui.text("Fixed roster / scheduled targets inactive")
+    else
+        for _,w in ipairs(d.windows) do peak=math.max(peak,w.target) end
+    end
+    ui.text("Anchor capacity "..capacity.." / Target "..p.target.." / cap "..p.max..
+        " / shortage "..math.max(0,p.target-capacity))
+    if capacity<peak then
+        ui.text("Insufficient anchor capacity")
+        ui.text("Peak shortage "..(peak-capacity))
+    end
+    local usage=self.world:placementUsage(self.view.sessionId)
+    if usage then
+        ui.text("Global slots "..usage.count.." / "..usage.limit.." / free "..(usage.limit-usage.count)..
+            " / dispatched "..usage.dispatched)
+        ui.text("Active "..usage.active.." / pending "..usage.pending.." / retiring "..usage.retiring..
+            " / uncertain "..usage.uncertain)
+    else ui.text("Global slots unavailable") end
+    for _,id in ipairs(overlaps) do ui.text("Activation overlaps "..id) end
     local def,why=Territories.compile(d,Factions.find(self.view,d.factionId))
     if not def then ui.text(why) return end
     local total,claimed=0,0
@@ -207,7 +233,7 @@ function Workshop.territory(self,ui)
             if row.data.claim then claimed+=1 end
         end
     end
-    ui.text("Global eligible "..total.." / reserved "..claimed.." / live usage unverified")
+    ui.text("Global eligible "..total.." / reserved "..claimed)
     ui.text("Offline map / "..d.name.." / "..table.concat(center,", ").." / cap "..p.max)
     if self.preview then
         ui.text("Preview slots "..self.preview.ledger.count.." / "..self.preview.ledger.limit)

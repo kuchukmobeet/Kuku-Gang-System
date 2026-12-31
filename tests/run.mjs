@@ -32,6 +32,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'ownership', 'quarantine',
   'samples', 'editor-start', 'editor-preview', 'editor-roster', 'editor-restore', 'editor-events', 'editor-result',
   'editor-geometry', 'editor-invalid', 'editor-profiles', 'editor-offline', 'editor-reload', 'editor-conflict', 'editor-create',
+  'editor-capacity','editor-global','editor-dispatch',
   'deferred-replay', 'suspend-replay', 'handoff-replay', 'third-party', 'overlap-owner', 'route-invalid', 'scale-limit',
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',

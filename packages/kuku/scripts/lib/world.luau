@@ -246,8 +246,29 @@ function World:placeResidents(runtime, player, passes, probe, dispatch, environm
         end
     end
     local tickets, reports, events = runtime:step(self.state, player, rosters, passes, probe, dispatch, environment)
+    -- The placement ledger lives outside checkpoints. Keep a reference so
+    -- delayed arrivals and departures are visible without a new placement.
+    self.placements = {runtime=runtime, epoch=self.physicalEpoch}
     Conflicts.transitions(self, events)
     return tickets, reports, events
+end
+
+function World:placementUsage(session)
+    local link = self.placements
+    if not link or self.suspended or self.physicalBlocked or link.epoch ~= self.physicalEpoch
+        or self.state.sessionId ~= session or link.runtime.session ~= session then return nil end
+    local ledger = link.runtime.ledger
+    local usage = {limit=ledger.limit, dispatched=0, count=0, active=0, pending=0, retiring=0, uncertain=0}
+    for _, binding in pairs(ledger.bindings) do
+        local status = binding.status
+        if binding.ticket.sessionId ~= session or (status ~= "active" and status ~= "pending"
+            and status ~= "retiring" and status ~= "uncertain") then return nil end
+        usage[status] += 1
+        if binding.dispatched then usage.dispatched += 1 end
+        usage.count += 1
+    end
+    if usage.count ~= ledger.count then return nil end
+    return table.freeze(usage)
 end
 
 function World:confirmTeardown(sessionId, proof)

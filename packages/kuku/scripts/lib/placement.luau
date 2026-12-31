@@ -192,6 +192,7 @@ function Placement:allocate(requests, passes, probe, dispatch)
             if not ticket then report.reasons[issue] = true continue end
             self.cursor = id
             if dispatch then
+                self.bindings[member.id].dispatched = row.request.live == true
                 local ok, result = pcall(dispatch, ticket)
                 if not ok or result ~= true then
                     if ok and result == false then

@@ -179,6 +179,78 @@ test("editor-conflict",function()
     local _,c=next(controller.view.conflictCursors)
     equal("config",true,c.profile.allowOwnershipChange)
 end)
+local function populationEditor(w)
+    local editor=UI.new(w,{})
+    assert(editor:editTerritory(AREA))
+    local function draw(click,changes)
+        local lines={}
+        local function slider(label,value,lo,hi)
+            local v=changes and changes[label]
+            if v~=nil then assert(v>=lo and v<=hi) return v,true end
+            return value,false
+        end
+        editor:territoryMenu({text=function(s) lines[s]=true end,
+            button=function(label) return label==click end,slider_int=slider,slider_float=slider})
+        return lines
+    end
+    return editor,draw
+end
+
+test("editor-capacity",function()
+    local w=original()
+    local editor,draw=populationEditor(w)
+    local lines=draw("Add schedule",{["Minimum members"]=2,["Territory cap"]=10,Target=7})
+    equal("capacity",true,lines["Anchor capacity 6 / Target 7 / cap 10 / shortage 1"])
+    equal("unknown",true,lines["Global slots unavailable"])
+    lines=draw("Schedule 1 busy",{["Start minute 1"]=1300,["End minute 1"]=100,
+        ["Scheduled target 1"]=9,["Pause minimum s"]=1,["Pause maximum s"]=3})
+    equal("night-peak",true,lines["Peak shortage 3"])
+    draw("Stay at activity spots")
+    equal("movement","stationary",editor.draft.roaming.mode)
+    draw("spot conversation_corner conversation")
+    equal("independent",false,editor.draft.activitySpots[1].requiresPartner)
+    equal("unchanged",6,w.state.records[AREA].data.population.target)
+    assert(w:apply(Territories.command(w.state,editor.draft)))
+    local Checkpoint=require("@/checkpoint")
+    local bank=assert(Checkpoint.pack(w.state,"Harbor",1))
+    local saved=assert(Checkpoint.unpack(bank,w.state.worldId))
+    local area=saved.records[AREA].data
+    local profile,target=Activities.profile(area,42)
+    equal("busy","busy",profile)
+    equal("overnight",9,target)
+    equal("min",2,area.population.min)
+    equal("duration",3,area.roaming.pauseSeconds[2])
+    equal("saved-movement","stationary",area.roaming.mode)
+    equal("saved-solo",false,area.activitySpots[1].requiresPartner)
+end)
+
+test("editor-global",function()
+    local w=populated()
+    local runtime=Territories.new(4)
+    local tickets=w:placeResidents(runtime,COURTYARD.boundary.center,6)
+    equal("slots",4,#tickets)
+    local editor,draw=populationEditor(w)
+    local ledger=runtime.ledger
+    for i,status in ipairs({"active","uncertain","retiring"}) do assert(ledger:update(tickets[i],status)) end
+    local lines=draw("Preview anchors")
+    equal("fixed",true,lines["Fixed roster / scheduled targets inactive"])
+    equal("usage",true,lines["Global slots 4 / 4 / free 0 / dispatched 0"])
+    equal("all-states",true,lines["Active 1 / pending 1 / retiring 1 / uncertain 1"])
+    assert(editor.preview)
+    assert(ledger:update(tickets[3],"departed"))
+    lines=draw("End preview")
+    equal("refresh",true,lines["Global slots 3 / 4 / free 1 / dispatched 0"])
+    equal("separate",3,ledger.count)
+    equal("session",nil,w:placementUsage({}))
+    local _,reopened=populationEditor(World.reopen(w:save()))
+    equal("no-checkpoint-ledger",true,reopened()["Global slots unavailable"])
+    w.suspended=true
+    equal("inactive",true,draw()["Global slots unavailable"])
+    w.suspended=false
+    w.physicalEpoch={}
+    equal("new-epoch",true,draw()["Global slots unavailable"])
+end)
+
 test("editor-create",function()
     store=memoryStore()
     setupEditor()
@@ -193,5 +265,30 @@ test("editor-create",function()
     press("Delete unused custom_1")
     equal("deleted",nil,controller.view.records.custom_1)
     equal("other",true,controller.view.records.faction_1~=nil)
+end)
+
+test("editor-dispatch",function()
+    local w=populated()
+    local runtime=Territories.new(3)
+    local issued=0
+    local function ground(p)
+        return {status="exact",ground=true,z=p[3],floor=true,traversal=true}
+    end
+    local function send()
+        issued+=1
+        if issued==1 then return true end
+        if issued==2 then return nil end
+        return false
+    end
+    local tickets=w:placeResidents(runtime,COURTYARD.boundary.center,3,ground,send,{live=true})
+    equal("retained",2,#tickets)
+    local _,draw=populationEditor(w)
+    local lines=draw()
+    equal("refusal-free",true,lines["Global slots 2 / 3 / free 1 / dispatched 2"])
+    equal("not-active",true,lines["Active 0 / pending 1 / retiring 0 / uncertain 1"])
+    w:placeResidents(runtime,COURTYARD.boundary.center,1)
+    equal("mixed-ledger",true,draw()["Global slots 3 / 3 / free 0 / dispatched 2"])
+    assert(runtime.ledger:update(tickets[1],"departed"))
+    equal("departed",true,draw()["Global slots 2 / 3 / free 1 / dispatched 1"])
 end)
 end
