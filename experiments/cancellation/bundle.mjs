@@ -6,7 +6,9 @@ import { pathToFileURL } from 'node:url'
 export function cancellationBundle(pair = false, recovery = false, trial = null) {
   const read = path => readFileSync(resolve(import.meta.dirname, path + '.luau'), 'utf8')
   const modules = ['records','sources','geometry','catalog','placement','ownership','transition','tracked_peds','generation']
-  if (['social','schedule','blocked'].includes(trial)) modules.push('fixtures','activities')
+  if (['social','schedule','blocked','prop'].includes(trial)) modules.push('fixtures','activities')
+  if (trial==='prop') modules.push('factions','territories','profiles','members','conflicts',
+    'appearance','field','proprequests','wardrobe')
   if (trial==='blocked') modules.push('routines')
   const parts = ['local armed = false', 'if not armed then vise.log("[KukuCancel] disarmed") return end',
     'local pair = ' + pair, 'local libs={}']
@@ -23,9 +25,10 @@ export function cancellationBundle(pair = false, recovery = false, trial = null)
   if (dual && pair) throw Error('The keeper supports one reservation per run')
   if (dual) parts.push('libs.keeper=(function()',read('../recovery/keeper'),'end)()')
   if (trial) {
-    if (recovery || !['look','retry','health','site','route','wander','social','schedule','blocked'].includes(trial)
+    if (recovery || !['look','retry','health','site','route','wander','social','schedule','blocked','prop'].includes(trial)
         || pair !== ['site','social'].includes(trial)) throw Error('Invalid field trial')
-    parts.push('libs.trial=(function(mode)\n'+read('../member_trial')+'\nend)("'+trial+'")')
+    const body=read(trial==='prop' ? '../prop_trial' : '../member_trial')
+    parts.push('libs.trial=(function(mode)\n'+body+'\nend)("'+trial+'")')
   }
   const tag = trial ? '[KukuMember]' : dual ? '[KukuKeeper]' : recovery ? '[KukuRecovery]' : '[KukuCancel]'
   parts.push(shared.replace('[KukuOwner]',tag),

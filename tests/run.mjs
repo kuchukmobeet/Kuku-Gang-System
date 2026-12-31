@@ -37,6 +37,9 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
   'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle', 'recovery-bundle', 'recovery-guard',
   'dual-loss', 'dual-bundle', 'transition-in-flight', 'save-reentry',
+  ...['success','no-reader','duplicate','hash','no-model','foreign','swapped','stale','unknown','timeout','late',
+      'player-change','old-reader'].flatMap(k=>['prop-warmup-'+k,'prop-trial-'+k]),
+  ...['unknown','timeout','late'].flatMap(k=>Array.from({length:9},(_,i)=>'prop-trial-'+k+'-'+(i+1))),
   'manual-fence', 'boundary-shared-ledger', 'boundary-during-write', 'boundary-rearm',
   ...['pending','held','active','cancelling','retiring','confirming'].map(k=>'world-fence-'+k),
   ...['missing','other-process','other-origin','other-successor','entities','requests',
@@ -144,6 +147,12 @@ function session(data, instrument) {
         read(join(root,'tests','field.luau')) + '\n' + read(join(root,'tests','probe_field.luau')) + '\nend\n')
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
+      const prop = cancellationBundle(false,false,'prop')
+      check('prop-disarmed',true,prop.startsWith('local armed = false'))
+      check('prop-source-limit',true,Buffer.byteLength(prop)<262144)
+      check('prop-bounded',false,/GET_CLOSEST_OBJECT|SCENARIO_POINT|\.world\.objects|\brequire\s*\(/.test(prop))
+      writeFileSync(join(lib,'prop_bundle.luau'),'return function(vise,armed)\n'+prop.replace('local armed = false','')+'\nend\n')
+      cpSync(join(root,'tests','prop_trial.luau'),join(lib,'prop_trial_test.luau'))
       for (const mode of ['look','retry','health','site','social','route','wander','schedule','blocked']) {
         const pair = ['site','social'].includes(mode)
         const src = cancellationBundle(pair,false,mode)

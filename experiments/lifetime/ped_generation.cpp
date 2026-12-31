@@ -110,6 +110,14 @@ bool decode(vise_str_view_t body,Guid& id) {
 
 void VISE_CALL query(void* user,vise_str_view_t,vise_str_view_t body) {
     auto* host=static_cast<const vise_host_api_v1*>(user);
+    // Subscription readiness only. Never touch a pool to answer this message.
+    constexpr auto ping=text("\"ping-v1\"");
+    if (body.data && body.len==ping.len && !std::memcmp(body.data,ping.data,ping.len)) {
+        if (!reader.stopped)
+            host->emit_event(host->ctx,text(replyEvent),kind==4 ? text("\"object-0.3.0\"") : text("\"ped-0.3.0\""),
+                VISE_EVENT_EMIT_EXCLUDE_SELF);
+        return;
+    }
     Guid id{};
     if (!decode(body,id)) return;
     Sample sample{};
@@ -128,7 +136,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host,vise_plugin_info_v1* info) {
     if (!info || !vise_host_compatible(host)) return VISE_ERR_ABI_MISMATCH;
     if (!host->target_image || !host->subscribe_event || !host->unsubscribe_event || !host->emit_event)
         return VISE_ERR_UNAVAILABLE;
-    *info={sizeof(*info),VISE_ABI_MAJOR,VISE_ABI_MINOR,text(pluginName),text("0.2.0"),text("Kuku")};
+    *info={sizeof(*info),VISE_ABI_MAJOR,VISE_ABI_MINOR,text(pluginName),text("0.3.0"),text("Kuku")};
     vise_target_image_info_v1 target{};
     target.size=sizeof(target);
     if (host->target_image(host->ctx,&target)!=VISE_OK || !matches(target)) return VISE_ERR_NOT_SUPPORTED;

@@ -34,4 +34,25 @@ local function reader(events,object)
 end
 function Generation.new(events) return reader(events,false) end
 function Generation.object(events) return reader(events,true) end
+-- Check both channels before requesting a model. A reply proves only that
+-- the correct version is listening. Handle evidence is still mandatory.
+function Generation.preflight(events)
+    local active, count, correct
+    local function channel(name,expected)
+        events.on(name.."reply",function(value)
+            if not active then return end
+            count+=1
+            if active~=name or value~=expected then correct=false end
+        end)
+        return function()
+            active,count,correct=name,0,true
+            local ok=pcall(events.emit,name.."read","ping-v1")
+            active=nil
+            return ok and count==1 and correct
+        end
+    end
+    local ped=channel("kuku.generation.v1.","ped-0.3.0")
+    local object=channel("kuku.object.generation.v1.","object-0.3.0")
+    return function() return ped() and object() end
+end
 return table.freeze(Generation)

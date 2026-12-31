@@ -30,6 +30,10 @@ try {
     & $compiler @flags '/DKUKU_OBJECT_READER' '/LD' "$PSScriptRoot/ped_generation.cpp" '/Fe:KukuObjectGeneration.asi'
     if ($LASTEXITCODE) { throw 'Object reader build failed' }
     Get-FileHash -LiteralPath (Join-Path $dest.FullName 'KukuObjectGeneration.asi')
+    & $compiler @flags "$PSScriptRoot/../../tests/reader_startup.cpp" '/Fe:check-startup.exe'
+    if ($LASTEXITCODE) { throw 'Startup test build failed' }
+    & (Join-Path $dest.FullName 'check-startup.exe')
+    if ($LASTEXITCODE) { throw 'Startup test failed' }
 } finally {
     Pop-Location
 }

@@ -18,7 +18,9 @@ function native.call(name,sig,...)
     end
     return call(name,sig,...)
 end
-local tracker=libs.tracked_peds.new({state=state},ledger,native,function() return model end,lifetime)
+-- A diagnostic world has a fixed roster and never publishes changes.
+local world={state=state,physicalEpoch=table.freeze({}),subscribe=function() end}
+local tracker=libs.tracked_peds.new(world,ledger,native,function() return model end,lifetime)
 local keeper=libs.keeper and libs.keeper.new(tracker,vise.exports,channel)
 local previous
 local phase,held,age,origin,originToken="check",false,0,nil,nil
@@ -112,15 +114,42 @@ if supervisor then
         return phase=="watch"
     end)
 end
+local samples,previousFrame,totalTicks=0,nil,0
 local function tick(dt)
     age+=math.clamp(dt,0,0.5)
+    if libs.trial and libs.trial.ready then
+        totalTicks+=1
+        if totalTicks>2400 or age>60 then return finish("trial limit, inspect reservations") end
+        if phase=="drain" and (player()~=origin or lifetime(origin)~=originToken) then
+            world.suspended=true
+            tracker:current()
+            return finish("world changed during drain")
+        end
+    end
     if phase=="check" then
         if not libs.tracked_peds.available(native) or api.resolve("PED::DELETE_PED")~="0x066C9A3A33F10EBF"
             or api.resolve("MISC::GET_FRAME_COUNT")~="0x030EFF3E882056A7" then return finish("unavailable") end
+        if libs.trial and libs.trial.ready and not libs.trial.ready() then return finish("preflight refused") end
         origin=player()
         if not origin or not site(origin) then return finish("no safe candidate") end
         originToken=lifetime(origin)
         if not originToken then return finish("no reader") end
+        if libs.trial and libs.trial.ready then phase="warmup" return end
+        phase="request"
+    end
+    if phase=="warmup" then
+        local now=call("MISC::GET_FRAME_COUNT","->i32")
+        if totalTicks>300 or not libs.records.integer(now) or (previousFrame and now<previousFrame)
+            or player()~=origin or lifetime(origin)~=originToken then return finish("unstable reader") end
+        if previousFrame==now then return end
+        previousFrame=now
+        samples+=1
+        if samples<60 then return end
+        if not libs.trial.ready() or not site(origin) then return finish("preflight lost") end
+        log("readers ready, stable player frames=60")
+        age,phase=0,"request"
+    end
+    if phase=="request" then
         if call("STREAMING::IS_MODEL_VALID","u64->b",model)~=true
             or call("STREAMING::IS_MODEL_A_PED","u64->b",model)~=true then return finish("unverified model") end
         call("STREAMING::REQUEST_MODEL","u64->",model)
@@ -142,7 +171,7 @@ local function tick(dt)
         local ok,reason=pcall(libs.trial.step,tracker,jobs,age,count)
         if ok and not reason then return end
         log("trial end "..tostring(reason).." writes="..tracker.guard.writes)
-        libs.trial.close()
+        if libs.trial.close()==false then return finish("unresolved prop, NPC held") end
         for _,j in ipairs(jobs) do
             if tracker.byTicket[j.ticket] then tracker:cancel(j.ticket) else j.done=true end
         end
