@@ -41,6 +41,7 @@
   - [x] Offline. Confirm a default and a model-specific outfit, check all five body slots and release owned resources on success, refusal and cancellation.
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
   - [x] Observe a refused preset call. Discard late readiness with zero writes and apply a fresh request on the original binding.
+  - [x] Verify the object reader on synthetic slot reuse and reject duplicate owners. Require five independent frames of absence after deletion in offline tests.
   - [ ] Prove a cosmetic object's exact lifetime, attachment, detachment and disappearance independently of the NPC.
   - [x] Tequila Native. Cancel a pending outfit request and retry the same model and outfit. Reject the old poll token even when the handle is reused.
   - [x] Offline. Deny late completions, retry on the same binding, verify prop retirement by absence and hold unresolved resources.
@@ -60,6 +61,7 @@
   - [x] Offline. Exercise stop, loop and reverse endpoints. Keep an exhausted route stopped until a fresh visit.
   - [x] Offline. Check observed progress, vertical separation, dwell, route reversal, bounded wander, combat interruption and finite retries.
 - [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
+  - [x] Resolve the fixture lookup and two scenario observation names on Tequila without enumerating or changing objects.
   - [ ] Identify one known fixture by authored location and model. The broad object survey ended in a game crash. Keep enumeration disabled.
   - [x] Offline. Use an available independent activity after losing an object with a solo fallback. Reconsider newly available seats after wandering.
   - [x] Offline. Match an existing seat by type, perform a solo activity, lose the seat and apply the declared skip fallback.
@@ -95,6 +97,7 @@
   - [x] Repeat the two-client loss checks with a confirmed NPC in an isolated story session. Record the state at the first tick after both clients leave.
   - [ ] Repeat with an outstanding creation at the first loss tick. The live dual trials both started loss after binding.
   - [ ] Establish an independent game save transition and teardown signal before testing physical recovery across a story load.
+  - [x] Compare four startup logs and check VISE save-generation behavior. Repeated reads can share a generation, so it cannot authorize teardown.
 - [x] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
 
 ## Evidence log
@@ -117,3 +120,4 @@
 | 09.02, 09.08–16, 09.18 prerequisites | 49ec4be, 2026-12-31, Tequila Native 1.1.0-rc1, VISE 1.2.0, target 1.0.2.1 | 15 member retirements and two live dual-client retirements. Object survey crashed after cleanup. Pause, cosmetic objects, object use and event return remain open. | [Live evidence, crash and reproduction](../phase09-members.md) |
 | 09.09–13, 09.16, 09.18 | 49ec4be, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two VMs × 2,831 assertions and 653 runner checks, including nine disarmed member bundles. | [Guard changes](../phase09-members.md#offline-regression) |
 | 09.02 | 7e368a6, 2026-12-31, Tequila Native 1.1.0-rc1, target 1.0.2.1 | One main pause cycle confirmed externally. Both readers agreed on resume. Native synthetic tests and two VMs × 2,852 assertions passed. The HUD bridge still needs live integration. | [Evidence and limits](../phase09-pause.md) |
+| 09.10, 09.14, 09.18 prerequisites | db4c682, 2026-12-31, Tequila Native 1.1.0-rc1 and Windows x64 Offline | 15 names resolved, both synthetic lifetime tests passed and two VMs × 2,886 assertions passed. Actual attachment, existing-object fallback and story reentry remain open. | [Object and save evidence](../phase09-object-gates.md) |
