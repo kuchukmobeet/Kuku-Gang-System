@@ -47,12 +47,17 @@
   - [x] Tequila Native. Run the packaged allocator without spawning. Reject the occupied player position and duplicate anchor, reserve three spaced candidates and release all reservations.
   - [x] Offline. Reject a wrong floor and blocked traversal, allocate two spaced anchors and count pending, confirmed and quarantined bindings.
 - [ ] **09.13** Observe a bounded wander and authored route using actual progress and dwell. Exercise blocked paths, interrupted tasks and retry exhaustion.
+  - [x] Offline. Exercise stop, loop and reverse endpoints. Keep an exhausted route stopped until a fresh visit.
   - [x] Offline. Check observed progress, vertical separation, dwell, route reversal, bounded wander, combat interruption and finite retries.
 - [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
+  - [x] Offline. Use an available independent activity after losing an object with a solo fallback. Reconsider newly available seats after wandering.
   - [x] Offline. Match an existing seat by type, perform a solo activity, lose the seat and apply the declared skip fallback.
 - [ ] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
+  - [x] Offline. Run a pair as one job. Recheck both positions before starting either performance and release both reservations on failure.
   - [x] Offline. Reserve distinct slots, wait for both approaches and fresh facing confirmation, then release both slots on interruption or partial refusal.
 - [ ] **09.16** Test schedule changes and repeated entry and exit. Observe varied pauses and active movement, with no continuous task reissue.
+  - [x] Offline. Select supported activities by weight without consuming world random streams. Rotate a one-job budget and respect fixed population composition.
+  - [x] Offline. Yield to active conflicts, cancel unsupported tasks and discard local work after a territory edit or session suspension.
   - [x] Offline. Vary wander pauses, adjust the night target gradually and retire tasks on two exits without continuous reissue.
 
 ## Milestone proof
@@ -68,6 +73,9 @@
     - [x] Remove the owner after binding and host release. Revalidate the active identity and retire it without a second release.
     - [x] Stop the issuing tick immediately after registration. Detect a stalled heartbeat and drain the result without an unload notification.
 - [ ] **09.18** Leave and return during an active test event. Compare identities, appearance, observed state and elapsed time with the checkpoint.
+  - [x] Offline. Confirm the restored look and floor, restore observed health once and resume the same event at the saved elapsed time.
+  - [x] Offline. Reject a late binding after timeout or another return attempt. Keep capacity until verified retirement and prevent stale observations.
+  - [x] Offline. Stop restoration on a clamped health readback or departure during a write.
   - [x] Offline. Capture a tracked member in an active conflict, retire the original binding and compare identity, non-default look, last observation and elapsed time after reopening the checkpoint.
   - [x] Offline prerequisite. Remove both client scripts during a pending request and reload both after binding. Require an independent surviving keeper and verify one retirement using simulated game calls.
   - [x] Offline prerequisite. Suspend and resume between ticks, reopen a Kuku checkpoint, reuse the same request number and deny stale access.
@@ -91,3 +99,4 @@
 | 09.02, 09.09–16, 09.18 prerequisites | 97fa190, 2026-12-30, Windows x64, VISE Offline 0.1.0 | Fourteen new scenarios. Two fresh VMs passed 2,559 assertions each and the runner passed 581 checks. No live capability enabled. | [Offline results and remaining checks](../phase09-field.md#offline-results) |
 | 09.02, 09.09–12 partial | ab190a8, 2026-12-30, Tequila Native 1.0.0, VISE 1.2.0, target 1.0.2.1 | Visible menu and callback gap, ground miss, outfit reorder, reused request handle, health reads and dry placement. No member mutations. | [Field results and remaining proof](../phase09-tequila.md) |
 | 09.02, 09.09–12 regression | ab190a8, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two runs of 2,636 assertions and 591 runner checks. Lifetime reader compiled and passed synthetic checks. | [Reproduction and gate](../phase09-tequila.md#reproduction-and-remaining-gate) |
+| 09.13–16, 09.18 prerequisites | 15ff9da, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Scheduled jobs, interruptions, fallback, route endings and checkpoint return passed. Two VMs × 2,816 assertions and 617 runner checks. | [Scheduler and return evidence](../phase09-daily.md) |
