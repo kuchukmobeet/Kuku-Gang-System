@@ -1,4 +1,5 @@
 local Records = require("@/records")
+local Transition = require("@/transition")
 local Sources = require("@/sources")
 local Factions = require("@/factions")
 local Territories = require("@/territories")
@@ -248,8 +249,9 @@ function World:placeResidents(runtime, player, passes, probe, dispatch, environm
     return tickets, reports, events
 end
 
-function World:confirmTeardown(sessionId, confirmed)
-    if self.suspended or sessionId ~= self.state.sessionId or confirmed ~= true then return false end
+function World:confirmTeardown(sessionId, proof)
+    if self.suspended or not self.physicalBlocked or sessionId ~= self.state.sessionId
+        or not Transition.consume(self, proof) then return false end
     self.physicalBlocked = false
     return true
 end

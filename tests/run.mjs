@@ -36,7 +36,15 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'corrupt-active', 'corrupt-policy', 'tracked-pair', 'tracked-submission', 'tracked-late',
   'tracked-proof', 'tracked-identity', 'tracked-host-loss', 'tracked-probe', 'live-probe-guard', 'pair-probe', 'stream-probe',
   'generation-reader', 'generation-probe', 'cancel-drain', 'cancel-uncertain', 'cancel-bundle', 'recovery-bundle', 'recovery-guard',
-  'dual-loss', 'dual-bundle', 'world-fence', 'transition-in-flight', 'save-reentry',
+  'dual-loss', 'dual-bundle', 'transition-in-flight', 'save-reentry',
+  'manual-fence', 'boundary-shared-ledger', 'boundary-during-write', 'boundary-rearm',
+  ...['pending','held','active','cancelling','retiring','confirming'].map(k=>'world-fence-'+k),
+  ...['missing','other-process','other-origin','other-successor','entities','requests',
+    'dirty','unreadable','changed','nested','wrong-story','rollback','process','race'].map(k=>'boundary-'+k),
+  ...['save','stale','missing','reading','regression'].map(k=>'signal-'+k),
+  'pause-independent', 'menu-reader', 'prop-capabilities', 'prop-duplicate', 'prop-replaced',
+  'object-lifetime', 'outfit-request-mismatch',
+  'save-war-begin','save-war-stage','save-war-recover','save-war-return','save-war-rollback',
   'field-samples', 'outfit-confirm', 'outfit-cancel', 'outfit-cleanup', 'prop-retire', 'attribute-readback',
   'field-close', 'field-counts', 'route-progress', 'route-blocked', 'social-pair', 'object-loss', 'wander-schedule',
   'field-return', 'pause-resume', 'outfit-inventory', 'probe-field', 'probe-outfit', 'probe-retry',
@@ -114,6 +122,7 @@ function session(data, instrument) {
       cpSync(join(root, 'experiments', 'tracked_peds.luau'), join(lib, 'tracked_peds.luau'))
       cpSync(join(root, 'experiments', 'recovery', 'keeper.luau'), join(lib, 'keeper.luau'))
       cpSync(join(root, 'tests', 'tracked_fake.luau'), join(lib, 'tracked_fake.luau'))
+      cpSync(join(root,'tests','transition.luau'),join(lib,'transition_tests.luau'))
       const probe = read(join(root, 'experiments', 'tracked_capabilities.luau'))
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
@@ -126,7 +135,7 @@ function session(data, instrument) {
       }
       writeFileSync(join(lib,'field_tests.luau'),
         'return function(test,equal,harness,a,b,populated,mutable,PATCHES,uniformPool,customized,' +
-        'site,route,aligned,windows,HARBOR,ground,startWar,war,operation)\n' +
+        'site,route,aligned,windows,HARBOR,ground,startWar,war,operation,monitor,memoryStore)\n' +
         read(join(root,'tests','field.luau')) + '\n' + read(join(root,'tests','probe_field.luau')) + '\nend\n')
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
@@ -146,7 +155,8 @@ function session(data, instrument) {
         writeFileSync(join(lib,'recovery_'+role+'.luau'), 'return function(vise,armed,mode)\n'+src+'\nend\n')
         appendFileSync(entry, '\nlocal recovery_'+role+'=require("@/recovery_'+role+'")\n')
       }
-      appendFileSync(entry, '\nlocal function runCancellation(vise, armed, pair)\n'+assembled+'\nend\n')
+      writeFileSync(join(lib,'cancel_test.luau'),'return function(vise,armed,pair)\n'+assembled+'\nend\n')
+      appendFileSync(entry, '\nlocal runCancellation=require("@/cancel_test")\n')
       for (const role of ['keeper','issuer','supervisor']) {
         const bundle = recoveryBundle(role,'dual','offline02')
         if (role==='keeper') check('keeper-disarmed',true,bundle.includes('local armed = false'))

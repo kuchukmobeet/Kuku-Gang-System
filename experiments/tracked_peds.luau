@@ -1,6 +1,7 @@
 -- Phase 9 experiment. Used by the offline harness and isolated live test bundle.
 -- No native dispatch on import. Do not install as a loose game script.
 local Ownership = require("@/ownership")
+local Transition = require("@/transition")
 local Tracked = {}
 Tracked.__index = Tracked
 
@@ -67,7 +68,8 @@ end
 function Tracked:current()
     if self.sealed then return false end
     local world=self.world
-    if not world.suspended and not world.physicalBlocked and world.state.sessionId==self.session
+    if (not self.boundary or self.boundary:continuous())
+        and not world.suspended and not world.physicalBlocked and world.state.sessionId==self.session
         and world.physicalEpoch==self.epoch then return true end
     self.sealed,self.blocked=true,true
     for _,e in pairs(self.byTicket) do hold(self,e,"world-changed") end
@@ -76,8 +78,23 @@ end
 
 -- A trusted teardown observation for the original session is required.
 -- This discards bookkeeping only. Never poll, release or delete across saves.
-function Tracked:confirmTeardown(session,confirmed)
-    if not self.sealed or self.discarded or session~=self.session or confirmed~=true then return false end
+function Tracked:confirmTeardown(session,proof)
+    if not self.sealed or self.discarded or session~=self.session or not Transition.consume(self,proof) then return false end
+    -- Refuse a shared or incomplete ledger before dropping even one ticket.
+    local count=0
+    for ticket,e in pairs(self.byTicket) do
+        local b=self.ledger.bindings[ticket.memberId]
+        if not b or b.ticket~=ticket or e.request.ticket~=ticket
+            or self.guard.requests[ticket.memberId]~=e.request then return false end
+        count+=1
+    end
+    if count~=self.ledger.count then return false end
+    for id,b in pairs(self.ledger.bindings) do
+        if b.ticket.memberId~=id or not self.byTicket[b.ticket] then return false end
+    end
+    for id,r in pairs(self.guard.requests) do
+        if r.ticket.memberId~=id or not self.byTicket[r.ticket] then return false end
+    end
     for ticket,e in pairs(self.byTicket) do
         if not self.guard:stop(e.request,"teardown") then return false end
         self.byTicket[ticket]=nil
@@ -327,6 +344,7 @@ function Tracked:write(ticket,apply)
     local e,p=authorized(self,ticket)
     if not e then return false end
     local applied,value=self.guard:write(e.request,p,apply)
+    if not self:current() then return false end
     if not applied or value~=true then hold(self,e,"write-unconfirmed") return false end
     return true
 end

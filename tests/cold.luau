@@ -6,6 +6,7 @@ local Events = require("@/events")
 local Conflicts = require("@/conflicts")
 local pass, reading = 0, false
 local s = app.slots
+local initial, observed, receipt
 
 local function write()
     assert(s:flush())
@@ -67,5 +68,33 @@ vise.on_tick(function()
     elseif pass == 14 then
         write()
         vise.log("COLD written")
+    elseif pass == 15 then
+        -- Same storage size and event state as the following cold process.
+        -- Only lifecycle evidence is synthetic. The saved file stays intact.
+        initial=world.state.sessionId
+        local tracker=require("@/tracked_peds").new(world,require("@/placement").new(2),{})
+        observed={process={},instance={},story="test",generation=1,frame=1,loading=false,ready=true,fresh=true}
+        assert(s:watchTransition(tracker,{
+            sample=function() return observed end,
+            retirement=function() return receipt end,
+        }))
+        receipt={process=observed.process,retired=observed.instance,successor={},entitiesGone=true,requestsGone=true}
+        observed.instance=receipt.successor
+    elseif pass == 16 then
+        assert(s.suspended and world.state.sessionId==initial)
+    elseif pass == 17 then
+        assert(s.suspended and s.status=="settling")
+        observed.frame+=1
+    elseif pass == 18 then
+        assert(not s.suspended and s.status=="recovered",s.status)
+        assert(initial~=world.state.sessionId and s.sequence==3 and not s:isDirty())
+        assert(world.state.eventClaims.instances.event_0001.state=="running")
+        assert(world.state.conflictCursors.war.mode=="offscreen")
+        assert(world.state.clock.worldTimeMs==121000 and s.claims.member_6=="patrol")
+        -- End this trial at publication. Subsequent host ticks would run
+        -- the normal event pumps and eventually write a newer checkpoint.
+        assert(s.accepted==3)
+        s:suspend()
+        vise.log("COLD reconciled")
     end
 end)

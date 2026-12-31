@@ -83,8 +83,9 @@ local function harness(world,opts)
     return n,tracker
 end
 
+local monitor=require("@/transition_tests")(test,equal,Slots,memoryStore,harness,populated,a)
 require("@/field_tests")(test,equal,harness,a,b,populated,mutable,PATCHES,uniformPool,customized,
-    site,route,aligned,windows,HARBOR,ground,startWar,war,operation)
+    site,route,aligned,windows,HARBOR,ground,startWar,war,operation,monitor,memoryStore)
 
 test("dual-loss",function()
     local Keeper=require("@/keeper")
@@ -149,12 +150,15 @@ test("dual-loss",function()
     end
 end)
 
-test("world-fence",function()
-    for _,phase in ipairs({"pending","held","active","cancelling","retiring","confirming"}) do
+for _,phase in ipairs({"pending","held","active","cancelling","retiring","confirming"}) do
+    test("world-fence-"..phase,function()
         local w=populated()
         local slots=Slots.new(memoryStore())
         slots:activate(w,"Harbor",nil,0,"new")
+        assert(slots:scan())
+        assert(slots:flush())
         local n,t=harness(w)
+        local host=monitor(slots,t)
         local tickets=n.allocate(2)
         local ticket=tickets[1]
         n.results[1]={2,a}
@@ -166,8 +170,7 @@ test("world-fence",function()
             if phase=="confirming" then t:drain(ticket) end
         end
         local session=w.state.sessionId
-        slots:suspend()
-        assert(slots:resume())
+        host.replace()
         equal("same-logical-session",session,w.state.sessionId)
         equal("runtime-only",nil,w:save().physicalEpoch)
         local reads,releases,deletes=n.reads,n.releases,n.deletes
@@ -184,15 +187,16 @@ test("world-fence",function()
         equal("foreign-session",false,t:confirmTeardown({},true))
         equal("no-proof",false,t:confirmTeardown(session,false))
         equal("still-held",2,t.ledger.count)
-        equal("confirmed",true,t:confirmTeardown(session,true))
+        equal("bare-flag",false,t:confirmTeardown(session,true))
+        host.resume()
         equal("once",false,t:confirmTeardown(session,true))
         equal("empty",0,t.ledger.count)
         for _,map in ipairs({t.byTicket,t.byId,t.guard.requests,t.guard.handles,t.guard.identities}) do
             equal("empty-index",nil,next(map))
         end
         equal("stale-submit",false,t:submit(ticket))
-    end
-end)
+    end)
+end
 
 test("transition-in-flight",function()
     for _,boundary in ipairs({"VISE::_CREATE_PED_TRACKED","VISE::_CREATE_RESULT","VISE::_CREATE_RELEASE"}) do
@@ -224,23 +228,24 @@ test("save-reentry",function()
     assert(slots:scan())
     assert(slots:flush())
     local old,transport=harness(w)
+    local host,guard=monitor(slots,transport)
     local ticket=old.allocate(1)[1]
     local oldSession=w.state.sessionId
-    assert(slots:open(w.state.worldId))
-    local reloaded=slots.world
-    equal("same-resident",true,reloaded.state.records[ticket.memberId]~=nil)
-    equal("new-session",false,reloaded.state.sessionId==oldSession)
+    host.replace()
+    equal("suspend",false,guard:step())
     old.results[1]={2,a}
     local _,why=transport:poll(ticket)
     equal("old-world-sealed","world-changed",why)
+    host.resume()
+    local reloaded=slots.world
+    equal("same-resident",true,reloaded.state.records[ticket.memberId]~=nil)
+    equal("new-session",false,reloaded.state.sessionId==oldSession)
+    local _,after=transport:poll(ticket)
+    equal("old-request-discarded","not-pending",after)
     equal("old-native-untouched",0,old.reads+old.releases+old.deletes)
-    local locked=harness(reloaded)
-    locked.allocate(1)
-    equal("reconcile-first",0,locked.count)
+    equal("unblocked",false,reloaded.physicalBlocked)
     equal("stale-confirmation",false,reloaded:confirmTeardown(oldSession,true))
-    -- Simulate independent teardown evidence. Neither callback infers it from a load.
-    assert(transport:confirmTeardown(oldSession,true))
-    assert(reloaded:confirmTeardown(reloaded.state.sessionId,true))
+    equal("no-second-discard",false,transport:confirmTeardown(oldSession,true))
     local fresh,current=harness(reloaded)
     local replacement=fresh.allocate(1)[1]
     equal("same-member",ticket.memberId,replacement.memberId)

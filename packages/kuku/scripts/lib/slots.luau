@@ -2,6 +2,8 @@ local Storage = require("@/storage")
 local Checkpoint = require("@/checkpoint")
 local World = require("@/world")
 local Records = require("@/records")
+local Transition = require("@/transition")
+local Conflicts = require("@/conflicts")
 local Slots = {}
 Slots.__index = Slots
 
@@ -36,6 +38,7 @@ end
 local function detach(world)
     if not world then return end
     world.suspended = true
+    world.physicalBlocked = true
     world.physicalEpoch = table.freeze({})
 end
 
@@ -46,6 +49,7 @@ function Slots:suspend()
 end
 
 function Slots:activate(world, name, bank, sequence, status)
+    if self.transition then return false, "transition-locked" end
     local id = world.state.worldId
     detach(self.world)
     self.world, self.name, self.bank, self.sequence = world, name, bank, sequence
@@ -76,6 +80,7 @@ function Slots:activate(world, name, bank, sequence, status)
 end
 
 function Slots:create(name, seed)
+    if self.transition then return false, "transition-locked" end
     if self:isDirty() then return self:fail("save-before-switch") end
     self:suspend()
     if not self:scan() then return false, self.status end
@@ -90,10 +95,7 @@ function Slots:create(name, seed)
     return self:activate(world, name, nil, 0, "new-unsaved")
 end
 
-function Slots:open(id)
-    if not Records.id(id) then return self:fail("invalid-slot") end
-    if self:isDirty() then return self:fail("save-before-switch") end
-    self:suspend()
+local function loadBank(self, id)
     if not self.api or not self.api.get then return self:fail("storage-unavailable") end
     local best, degraded, migrated
     for _, side in ipairs({"A", "B"}) do
@@ -116,7 +118,69 @@ function Slots:open(id)
     if not self:scan() then return false, self.status end
     local world = World.reopen(best.state, self.report, self.support)
     local status = if migrated then "migrated" elseif degraded then "fallback" else "loaded"
-    return self:activate(world, best.value.name, best.side, best.value.checkpointSeq, status)
+    return {world=world, value=best.value, side=best.side, status=status}
+end
+
+function Slots:open(id)
+    if self.transition then return false, "transition-locked" end
+    if not Records.id(id) then return self:fail("invalid-slot") end
+    if self:isDirty() then return self:fail("save-before-switch") end
+    self:suspend()
+    local candidate, issue = loadBank(self, id)
+    if not candidate then return false, issue end
+    return self:activate(candidate.world, candidate.value.name, candidate.side,
+        candidate.value.checkpointSeq, candidate.status)
+end
+
+-- Opt-in for a host that can supply physical lifecycle evidence. Recovery
+-- never writes a checkpoint and never discards a dirty world to switch saves.
+function Slots:watchTransition(tracker, provider)
+    local function stage()
+        local expected = Checkpoint.pack(self.saved, self.name, self.sequence)
+        if not expected then return nil end
+        local candidate = loadBank(self, self.world.state.worldId)
+        if not candidate or candidate.side ~= self.bank or candidate.status ~= "loaded"
+            or not Storage.same(expected, candidate.value) then return nil end
+        candidate.world.physicalBlocked = true
+        candidate.original = candidate.world.state
+        local ids = {}
+        for id, c in pairs(candidate.original.conflictCursors) do
+            if c.mode == "live" or c.mode == "capturing" or c.mode == "restoring" or c.cutoff then
+                table.insert(ids, id)
+            end
+        end
+        table.sort(ids)
+        -- Physical presence from the old world is invalid. Use normal
+        -- conflict transitions so event ownership and elapsed time reconcile.
+        -- Never assume the new player is already inside the old territory.
+        if #ids > 0 then
+            local index = 1
+            candidate.prepare = function()
+                local world, id = candidate.world, ids[index]
+                if not id then
+                    local current = loadBank(self, self.world.state.worldId)
+                    if not current or current.side ~= self.bank or current.status ~= "loaded"
+                        or not Storage.same(expected, current.value) then return nil end
+                    return true
+                end
+                local c = world.state.conflictCursors[id]
+                local op = if c.mode == "live" then "exit"
+                    elseif c.mode == "capturing" and not c.returnMs then "settle" else "leave"
+                local cmd = Conflicts.command(world.state, id, op, {sustained=true, settled=true})
+                if not world:apply(cmd) then return nil end
+                if world.state.conflictCursors[id].mode ~= "capturing" then index += 1 end
+                return false
+            end
+        end
+        return candidate
+    end
+    local function install(candidate)
+        self:activate(candidate.world, candidate.value.name, candidate.side,
+            candidate.value.checkpointSeq, "recovered")
+        self.world.physicalBlocked = false
+        self.saved = candidate.original
+    end
+    return Transition.bind(self, tracker, provider, stage, install)
 end
 
 function Slots:isDirty()
@@ -125,6 +189,7 @@ end
 
 -- Tick only. No unload writes. A successful readback proves in-session acceptance.
 function Slots:flush()
+    if self.transition and not self.transition:continuous() then return false, "transition-locked" end
     if self.suspended or not self.world then return self:fail("inactive-world") end
     if not self:isDirty() then return true end
     self.dirty, self.age, self.attempts = true, 0, self.attempts + 1
@@ -136,6 +201,7 @@ function Slots:flush()
     if not total then return self:fail(issue) end
     local side = if self.bank == "A" then "B" else "A"
     local key = Storage.key(state.worldId, side)
+    if self.transition and not self.transition:continuous() then return false, "transition-locked" end
     local started = self.now()
     local ok, written = pcall(self.api.set, key, bank)
     local elapsed = self.now() - started
@@ -143,6 +209,7 @@ function Slots:flush()
     if not ok then return self:fail("write-threw") end
     if written ~= true then return self:fail("write-refused") end
     local read, value = pcall(self.api.get, key)
+    if self.transition and not self.transition:continuous() then return false, "transition-locked" end
     if not read or not Storage.same(bank, value) then return self:fail("readback-failed") end
     self.sizes[key] = size.bytes
     self.saved, self.sequence, self.bank = state, bank.checkpointSeq, side
@@ -158,6 +225,7 @@ function Slots:tick()
 end
 
 function Slots:resume()
+    if self.transition then return false, "transition-locked" end
     if not self.world then return self:fail("select-world") end
     self.world.suspended, self.suspended, self.status = false, false, "resumed"
     return true

@@ -12,6 +12,7 @@ export function cold({ root, demo, data, literal, check }) {
     const entry = join(pkg, 'scripts', 'main.luau')
     mkdirSync(scripts)
     cpSync(join(root, 'packages', 'kuku'), pkg, { recursive: true })
+    cpSync(join(root,'experiments','tracked_peds.luau'),join(pkg,'scripts','lib','tracked_peds.luau'))
     appendFileSync(entry, '\nlocal HARBOR = ' + literal(data.originalFaction) + '\nlocal COURTYARD = ' +
       literal(data.originalTerritory) + '\nlocal PATCHES = ' + literal(data.patches) + '\n')
     appendFileSync(entry, 'local POLICY = ' + literal(data.policy) + '\nlocal ROUTINE = ' +
@@ -28,6 +29,7 @@ export function cold({ root, demo, data, literal, check }) {
       return out
     }
     const written = boot('written')
+    check('stored-transition',true,written.includes('COLD reconciled'))
     const bytes = readFileSync(file)
     const json = JSON.parse(bytes)
     const a = json.kuku_world_1_A

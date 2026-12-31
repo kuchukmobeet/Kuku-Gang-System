@@ -14,7 +14,7 @@ export async function keeperWatch({root, demo, check}) {
     let host, closed
     try {
       mkdirSync(lib, {recursive:true})
-      for (const name of ['records','sources','geometry','catalog','placement','ownership',
+      for (const name of ['records','sources','geometry','catalog','placement','ownership','transition',
         'experiments/tracked_peds','experiments/recovery/keeper','tests/tracked_fake']) {
         const source = name.includes('/') ? name : 'packages/kuku/scripts/lib/' + name
         const code = readFileSync(join(root, source + '.luau'), 'utf8').replaceAll('require("@/', 'require("')

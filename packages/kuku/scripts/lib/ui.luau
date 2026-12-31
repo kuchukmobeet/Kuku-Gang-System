@@ -232,6 +232,10 @@ function UI:slotMenu(ui)
         if slots:isDirty() then ui.text("Unsaved changes") end
     end
     if self.slotRequest or not ui.button then return false end
+    if slots.transition and slots.suspended then
+        ui.text("Waiting for evidence that the previous game world closed safely.")
+        return false
+    end
     local function button(label, action, id)
         if not self.slotRequest and ui.button(label) then self.slotRequest = {action = action, id = id} end
     end
@@ -247,8 +251,27 @@ function UI:slotMenu(ui)
     return not self.slotRequest
 end
 
+local function adoptWorld(self)
+    if not self.slots.world or self.world == self.slots.world then return end
+    self.world = self.slots.world
+    self.view = self.world.state
+    self.appearance = Appearance.new(self.world, 0)
+    self.queue, self.pendingDraft, self.draft, self.base, self.issue = {}, nil, nil, nil, nil
+    self.policy,self.conflict,self.lastFailure,self.tab,self.replay,self.step=nil,nil,nil,nil,nil,nil
+    self.originalDraft = nil
+end
+
 function UI:tick(seconds)
     self.ticks += 1
+    if self.slots and self.slots.transition then
+        local recovered, status = self.slots.transition:step()
+        if status ~= "watching" then
+            self.slotRequest, self.step = nil, nil
+            Workshop.cancel(self)
+            if recovered then adoptWorld(self) else self.slots.status = status end
+            return
+        end
+    end
     Workshop.tick(self)
     if self.slots then
         local request = self.slotRequest
@@ -256,13 +279,7 @@ function UI:tick(seconds)
             self.slotRequest = nil
             Workshop.cancel(self)
             self.slots[request.action](self.slots, request.id)
-            if self.slots.world and self.world ~= self.slots.world then
-                self.world = self.slots.world
-                self.view = self.world.state
-                self.appearance = Appearance.new(self.world, 0)
-                self.queue, self.pendingDraft, self.draft, self.base, self.issue = {}, nil, nil, nil, nil
-                self.policy,self.conflict,self.lastFailure,self.tab,self.replay,self.step=nil,nil,nil,nil,nil,nil
-            end
+            adoptWorld(self)
             return
         end
         if self.slots.suspended then return end

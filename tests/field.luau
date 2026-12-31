@@ -630,6 +630,125 @@ end)
 
 require("@/daily_tests")(test,equal,fixture,aligned,route,windows,mutable,startWar)
 
+-- One integration exercise across separate host ticks. The game lifecycle
+-- is synthetic. All Kuku storage, UI, conflict and binding paths are real.
+do
+local Slots=require("@/slots")
+local UI=require("@/ui")
+local Conflicts=require("@/conflicts")
+local function begin()
+    local patch=mutable(PATCHES)
+    patch.npcPresets[1].lookId="cap"
+    patch.aiTypes[1].maxHealth,patch.aiTypes[1].initialHealth=150,115
+    local support={minHealth=1,maxHealth=200,readback=true}
+    local w=populated(uniformPool(),patch,support)
+    local sample={position={125,-440,14.947},hit=true,floorZ=14,air=false,health=63}
+    local f,t,n=bound(w,{snapshot=function() return sample end})
+    assert(startWar(w,true))
+    w:advance(4,true)
+    assert(f:capture(t,"war"))
+    local store=memoryStore()
+    local slots=Slots.new(store,nil,nil,support)
+    slots:activate(w,"Harbor",nil,0,"new")
+    assert(slots:scan())
+    assert(slots:flush())
+    local host,guard=monitor(slots,f.tracker)
+    local ui=UI.new(w,{playing=function() return true end})
+    ui.slots=slots
+    ui.queue={{action="invalid-stale-command"}}
+    ui.step=45
+    local time=w.state.clock.worldTimeMs
+    host.replace()
+    ui:tick(90)
+    equal("suspended",true,slots.suspended)
+    equal("no-time",time,w.state.clock.worldTimeMs)
+    equal("no-stale-apply",false,f.tracker:write(t,n.apply))
+    equal("old-held",1,f.tracker.ledger.count)
+    return {slots=slots,store=store,w=w,ui=ui,host=host,old=t,tracker=f.tracker,n=n,time=time,
+        generation=war(w).generation,model=w.state.records[t.memberId].data.model,guard=guard}
+end
+local function nextFrame(x)
+    x.host.current.frame+=1
+    x.ui:tick(90)
+end
+local x
+test("save-war-begin",function() x=begin() end)
+test("save-war-stage",function()
+    nextFrame(x)
+    equal("settle-first","settling",x.slots.status)
+    nextFrame(x)
+    equal("staged","preparing",x.slots.status)
+    equal("invisible",x.w,x.ui.world)
+    equal("no-early-release",1,x.tracker.ledger.count)
+end)
+test("save-war-recover",function()
+    for _=1,3 do nextFrame(x) end
+    local w=x.slots.world
+    equal("installed","recovered",x.slots.status)
+    equal("fresh-session",false,w.state.sessionId==x.old.sessionId)
+    equal("adopt",w,x.ui.world)
+    equal("no-old-commands",0,#x.ui.queue)
+    equal("no-time-jump",x.time,w.state.clock.worldTimeMs)
+    equal("war-time",x.time,war(w).elapsedMs)
+    equal("offscreen-until-entry","offscreen",war(w).mode)
+    equal("no-physical",0,x.tracker.ledger.count)
+    equal("no-old-native",0,x.n.writes+x.n.deletes)
+    equal("no-writeback",1,x.store.writes)
+    equal("new-handoff-dirty",true,x.slots:isDirty())
+    equal("old-suspended",true,x.w.suspended)
+end)
+test("save-war-return",function()
+    local w=x.slots.world
+    local id=x.old.memberId
+    local n,transport=harness(w)
+    local function reserve() return Conflicts.restore(w,"war",transport.ledger,1,{[id]=true},ground) end
+    equal("no-blind-spawn",0,#reserve())
+    Conflicts.transitions(w,{[war(w).area]="activate"})
+    Conflicts.pump(w,8)
+    local t=assert(reserve()[1])
+    equal("same-member",id,t.memberId)
+    equal("new-attempt",true,t.conflictGeneration>x.generation)
+    equal("model",x.model,w.state.records[id].data.model)
+    equal("same-look","cap",w.state.records[id].data.lookId)
+    equal("observed-x",125,t.position[1])
+    equal("observed-y",-440,t.position[2])
+    equal("floor",14,t.position[3])
+    assert(transport:submit(t))
+    n.results[1]={2,a} -- the synthetic host reuses both request and handle
+    assert(transport:poll(t))
+    local hp,maximum,writes=115,100,0
+    local f=Field.new(transport,{
+        snapshot=function() return {position={125,-440,14.947},floorZ=14,hit=true,air=false,health=hp} end,
+        look=function() return "cap" end,
+        getHealth=function() return hp end,getMaximum=function() return maximum end,
+        setMaximum=function(_,_,v) maximum=v return true end,
+        setHealth=function(_,_,v) writes+=1 hp=v return true end,
+    })
+    equal("new-binding",true,f:rejoin(t))
+    equal("health",63,hp)
+    equal("live","live",war(w).mode)
+    equal("same-time",x.time,war(w).elapsedMs)
+    equal("old-ticket",false,f:rejoin(x.old))
+    equal("no-reapply",false,f:rejoin(t))
+    equal("restored-once",1,writes)
+    equal("no-duplicate",0,#reserve())
+    x=nil
+end)
+test("save-war-rollback",function()
+    local y=begin()
+    nextFrame(y)
+    nextFrame(y)
+    nextFrame(y)
+    y.store.mode="unreadable"
+    nextFrame(y)
+    nextFrame(y)
+    equal("no-partial-activation",y.w,y.slots.world)
+    equal("no-release",1,y.tracker.ledger.count)
+    equal("no-save",1,y.store.writes)
+    equal("no-time",y.time,y.w.state.clock.worldTimeMs)
+end)
+end
+
 local function returnFixture()
     local Checkpoint=require("@/checkpoint")
     local World=require("@/world")
