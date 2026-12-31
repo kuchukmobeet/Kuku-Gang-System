@@ -35,6 +35,7 @@
 | 2027-01-01 | Windows x64 VISE Offline 0.1.0 | 52d25d3 | Harbor fight and disposable restart store | [09.18 transition recovery](phase09-transition.md) | Synthetic lifecycle signals. Same member, cap, position, health and elapsed time. Live retirement evidence still required. |
 | 2027-01-01 | Windows x64 VISE Offline 0.1.0 | ef68bfb | Synthetic single-seat fixture | [09.14 activity and fallback](phase09-fixtures.md) | Verified matching observations, task interruption and checkpoint isolation. Live placement and adapter remain open. |
 | 2027-01-01 | Windows x64 VISE Offline 0.1.0 | 0cf48f5 | Synthetic tracked cosmetic object | [09.10 delayed prop creation](phase09-object-gates.md#delayed-prop-creation) | Late completion, cancellation during attachment and interrupted retirement passed. Live object adapter remains open. |
+| 2027-01-01 | Windows x64 MSVC and VISE Offline 0.1.0 | 24b1f16 | Disposable plugin host and simulated natives | [09.10 single-prop adapter](phase09-prop-trial.md) | Both compiled readers loaded. Full disarmed bundle tested with synthetic calls. Live verification requires a separate startup. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 

@@ -45,6 +45,8 @@
   - [x] Offline. Cancel before and during asynchronous attachment, drain a late result once and require later parent and detachment observations.
   - [x] Offline. Reject duplicate requests, reused tokens, foreign parents and an identity or world change during disposal. Keep ambiguous reservations charged.
   - [ ] Prove a cosmetic object's exact lifetime, attachment, detachment and disappearance independently of the NPC.
+  - [x] Offline. Load both compiled 0.3.0 ASIs in an isolated host, reject incompatible startup and verify separate replies and shutdown.
+  - [x] Offline. Exercise the assembled single-prop trial from reader checks through cleanup, including wrong parent, late cancellation and refusal to delete on unknown identity.
   - [x] Tequila Native. Cancel a pending outfit request and retry the same model and outfit. Reject the old poll token even when the handle is reused.
   - [x] Offline. Deny late completions, retry on the same binding, verify prop retirement by absence and hold unresolved resources.
 - [x] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
@@ -134,3 +136,4 @@
 | 09.18 prerequisites | 52d25d3, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Recovered a fight using synthetic world and retirement observations. Two VMs × 3,151 assertions and 738 runner checks. Live teardown proof remains open. | [Recovery protocol and results](../phase09-transition.md) |
 | 09.14 prerequisites | ef68bfb, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Synthetic chair and activity readback, fallback, interruption and checkpoint. Two VMs × 3,324 assertions and 772 runner checks. No live object calls. | [Fixture evidence](../phase09-fixtures.md) |
 | 09.10 prerequisites | 0cf48f5, 2027-01-01, Windows x64, VISE Offline 0.1.0 | 17 delayed prop scenarios. Two VMs × 3,507 assertions and 810 runner checks. No live object calls. | [Prop evidence](../phase09-object-gates.md#delayed-prop-creation) |
+| 09.10 prerequisites | 24b1f16, 2027-01-01, Windows x64 MSVC and VISE Offline 0.1.0 | Dual ASI startup and 13 simulated trial scenarios passed. Two VMs × 3,612 assertions and 922 runner checks. Running game untouched. | [Startup and bounded trial](../phase09-prop-trial.md) |
