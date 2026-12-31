@@ -94,6 +94,10 @@
   - [x] Offline. Capture a tracked member in an active conflict, retire the original binding and compare identity, non-default look, last observation and elapsed time after reopening the checkpoint.
   - [x] Offline prerequisite. Remove both client scripts during a pending request and reload both after binding. Require an independent surviving keeper and verify one retirement using simulated game calls.
   - [x] Offline prerequisite. Suspend and resume between ticks, reopen a Kuku checkpoint, reuse the same request number and deny stale access.
+  - [x] Offline. Seal all six tracked request states on lost continuity. Require a distinct ready world and evidence covering both old entities and outstanding tasks. Reject stale evidence across successive loads.
+  - [x] Offline. Hold the original reservations on a shared ledger, dirty checkpoint, storage loss, wrong story, interrupted write or second transition during recovery.
+  - [x] Offline. Recover a checkpointed active fight through the director, wait for fresh territory entry, compare the full floor position, model, look and elapsed time and restore health exactly once.
+  - [x] Offline. Check that recovery preserves the running event and claims in a disposable two-bank store and leaves its bytes unchanged across restart.
   - [x] Repeat the two-client loss checks with a confirmed NPC in an isolated story session. Record the state at the first tick after both clients leave.
   - [ ] Repeat with an outstanding creation at the first loss tick. The live dual trials both started loss after binding.
   - [ ] Establish an independent game save transition and teardown signal before testing physical recovery across a story load.
@@ -121,3 +125,4 @@
 | 09.09–13, 09.16, 09.18 | 49ec4be, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two VMs × 2,831 assertions and 653 runner checks, including nine disarmed member bundles. | [Guard changes](../phase09-members.md#offline-regression) |
 | 09.02 | 7e368a6, 2026-12-31, Tequila Native 1.1.0-rc1, target 1.0.2.1 | One main pause cycle confirmed externally. Both readers agreed on resume. Native synthetic tests and two VMs × 2,852 assertions passed. The HUD bridge still needs live integration. | [Evidence and limits](../phase09-pause.md) |
 | 09.10, 09.14, 09.18 prerequisites | db4c682, 2026-12-31, Tequila Native 1.1.0-rc1 and Windows x64 Offline | 15 names resolved, both synthetic lifetime tests passed and two VMs × 2,886 assertions passed. Actual attachment, existing-object fallback and story reentry remain open. | [Object and save evidence](../phase09-object-gates.md) |
+| 09.18 prerequisites | 52d25d3, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Recovered a fight using synthetic world and retirement observations. Two VMs × 3,151 assertions and 738 runner checks. Live teardown proof remains open. | [Recovery protocol and results](../phase09-transition.md) |

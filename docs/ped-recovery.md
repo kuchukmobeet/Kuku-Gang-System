@@ -70,7 +70,7 @@ The keeper must survive. Losing every VM, including the keeper, leaves no proven
 
 [Slots](../packages/kuku/scripts/lib/slots.luau) now changes an in-memory marker on suspension. A resume between consecutive ticks cannot restore the old marker. [Tracked requests](../experiments/tracked_peds.luau) permanently reject the old association after a mismatch. An independent confirmation of teardown for the original session can then discard local bookkeeping without touching an entity. The marker stays outside serialized state.
 
-Tests cover pending, held, active, cancelling, retiring and deletion-confirmation states. Another test interrupts submission, result lookup or release. The checkpoint test reopens the same Kuku world, reuses a member ID, numeric request ID and simulated handle, and verifies that only the new ticket can control the new NPC. The test supplies teardown evidence explicitly.
+Tests cover pending, held, active, cancelling, retiring and deletion-confirmation states. Another test interrupts submission, result lookup, release or a gameplay write. The checkpoint test reopens the same Kuku world, reuses a member ID, numeric request ID and simulated handle, and verifies that only the new ticket can control the new NPC. The [transition guard](phase09-transition.md) requires independent evidence for both entities and outstanding tasks. Tests use a synthetic provider. A boolean confirmation alone is rejected.
 
 ### Next live check
 
