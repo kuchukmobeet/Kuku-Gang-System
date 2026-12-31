@@ -243,10 +243,27 @@ function Conflicts.transitions(world, events)
     end
 end
 
+local function accepting(state, c)
+    local site = c and state.records[c.area]
+    return site and site.revision == c.areaRevision and (c.mode == "live"
+        or (c.mode == "restoring" and state.clock.worldTimeMs < c.deadline))
+end
+
+-- A new command revision must never legitimize a ticket from an earlier
+-- return attempt. Keep that attempt's generation on the physical ticket.
+function Conflicts.returning(state, ticket)
+    local c = state.conflictCursors[ticket.conflictId]
+    if ticket.sessionId == state.sessionId and accepting(state, c) and c.area == ticket.territoryId
+        and c.generation == ticket.conflictGeneration and table.find(c.pending, ticket.memberId) then
+        return c
+    end
+    return nil
+end
+
 function Conflicts.restore(world, id, ledger, budget, available, probe)
     local state = world.state
     local c = state.conflictCursors[id]
-    if not c or world.physicalBlocked or world.suspended or (c.mode ~= "restoring" and c.mode ~= "live") then
+    if not accepting(state, c) or world.physicalBlocked or world.suspended then
         return {}, {blocked = true}
     end
     local members, issues = {}, {}
@@ -262,7 +279,8 @@ function Conflicts.restore(world, id, ledger, budget, available, probe)
     end
     local site = state.records[c.area].data
     local tickets, reports = ledger:allocate({{def = site, watch = {ready = true}, members = members,
-        sessionId = state.sessionId, live = true}}, math.min(budget, 8), probe)
+        sessionId = state.sessionId, live = true, conflictId = id, conflictGeneration = c.generation}},
+        math.min(budget, 8), probe)
     issues.capacity = reports[c.area]
     return tickets, issues
 end

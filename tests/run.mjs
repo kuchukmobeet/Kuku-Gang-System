@@ -39,7 +39,9 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'dual-loss', 'dual-bundle', 'world-fence', 'transition-in-flight', 'save-reentry',
   'field-samples', 'outfit-confirm', 'outfit-cancel', 'outfit-cleanup', 'prop-retire', 'attribute-readback',
   'field-close', 'field-counts', 'route-progress', 'route-blocked', 'social-pair', 'object-loss', 'wander-schedule',
-  'field-return', 'pause-resume', 'outfit-inventory', 'probe-field', 'probe-outfit', 'probe-retry']
+  'field-return', 'pause-resume', 'outfit-inventory', 'probe-field', 'probe-outfit', 'probe-retry',
+  'daily-patrol', 'daily-social', 'daily-fallback', 'daily-opportunity', 'daily-shutdown', 'daily-routes',
+  'return-fence', 'return-clamp', 'return-interrupt', 'daily-exhausted', 'daily-weight']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -116,6 +118,7 @@ function session(data, instrument) {
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
       // Keep scenario bodies in their own modules under VISE's per-source limit.
+      cpSync(join(root, 'tests', 'daily.luau'), join(lib, 'daily_tests.luau'))
       for (const name of ['pause_gap','walk_observe','outfit_observe','outfit_cancel','placement_observe']) {
         const source = name === 'placement_observe' ? placementBundle() : read(join(root,'experiments',name+'.luau'))
         writeFileSync(join(lib,'probe_'+name+'.luau'), 'return function(vise)\n'+source+'\nend\n')

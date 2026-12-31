@@ -335,8 +335,17 @@ test("field-counts",function()
     equal("lost-session",2,f:counts(first.territoryId,6).quarantined)
 end)
 
-local function fixture(change,count)
-    local def=assert(Territories.compile(site(change),HARBOR))
+local function fixture(change,count,persist)
+    local w=populated()
+    local def
+    if persist then
+        local draft=mutable(w.state.records[site().id].data)
+        change(draft)
+        assert(w:apply(Territories.command(w.state,draft)))
+        def=w.state.records[draft.id].data
+    else
+        def=assert(Territories.compile(site(change),HARBOR))
+    end
     local host={tasks=0,stops=0}
     function host.sense(ticket) return host[ticket] end
     function host.task(ticket,_,token)
@@ -353,7 +362,7 @@ local function fixture(change,count)
         host[ticket].task=false
         return true
     end
-    local field,t,n,u=bound(populated(),host,count)
+    local field,t,n,u=bound(w,host,count)
     for _,ticket in ipairs({t,u}) do
         host[ticket]={position=def.boundary.center,interrupted=false,task=false}
     end
@@ -517,13 +526,17 @@ test("wander-schedule",function()
     equal("balanced",h.tasks,h.stops)
 end)
 
-test("field-return",function()
+require("@/daily_tests")(test,equal,fixture,aligned,route,windows,mutable,startWar)
+
+local function returnFixture()
     local Checkpoint=require("@/checkpoint")
     local World=require("@/world")
     local Conflicts=require("@/conflicts")
     local patch=mutable(PATCHES)
     patch.npcPresets[1].lookId="cap"
-    local w=populated(uniformPool(),patch)
+    patch.aiTypes[1].maxHealth,patch.aiTypes[1].initialHealth=150,115
+    local support={minHealth=1,maxHealth=200,readback=true}
+    local w=populated(uniformPool(),patch,support)
     local f,t,n=bound(w,{snapshot=function() return {position={125,-440,14},health=63} end})
     local old=w.state.records[t.memberId].data
     local runtime=Territories.new(2)
@@ -547,7 +560,7 @@ test("field-return",function()
     assert(w:apply(operation(w,"return")))
     assert(w:apply(operation(w,"settle",{settled=true})))
     local bank=assert(Checkpoint.pack(w.state,"Harbor",1))
-    local restored=World.reopen(assert(Checkpoint.unpack(bank,"harbor")))
+    local restored=World.reopen(assert(Checkpoint.unpack(bank,"harbor",support)),nil,support)
     Conflicts.pump(restored,8)
     equal("elapsed",12000,war(restored).elapsedMs)
     equal("saved-health",63,war(restored).observations[t.memberId].health)
@@ -566,5 +579,96 @@ test("field-return",function()
     equal("owned",true,u:owns(fresh))
     equal("old-rejected",false,u:owns(t))
     equal("no-extra",0,#Conflicts.restore(restored,"war",u.ledger,1,{[t.memberId]=true},ground))
+    local h={hp=115,max=100,writes=0,worn="cap",p=fresh.position}
+    function h.position() return h.p end
+    function h.look() return h.worn end
+    function h.getHealth() return h.hp end
+    function h.getMaximum() return h.max end
+    function h.setMaximum(_,handle,value)
+        assert(handle==b)
+        h.writes+=1
+        h.max=value
+        if h.leave then assert(restored:apply(operation(restored,"leave"))) end
+        return true
+    end
+    function h.setHealth(_,handle,value)
+        assert(handle==b)
+        h.writes+=1
+        h.hp=if h.clamp then value-1 else value
+        return true
+    end
+    return restored,Field.new(u,h),fresh,h,Conflicts,m
+end
+
+test("field-return",function()
+    local w,f,t,h=returnFixture()
+    h.worn="default"
+    equal("await-look",false,f:rejoin(t))
+    h.worn,h.p="cap",{125,-440,16}
+    equal("wrong-floor",false,f:rejoin(t))
+    equal("nothing-written",0,h.writes)
+    h.p=t.position
+    equal("confirm",true,f:rejoin(t))
+    equal("live","live",war(w).mode)
+    equal("no-heal",63,h.hp)
+    equal("observed",63,w.state.records[t.memberId].data.health.observed)
+    equal("pending","member_2",war(w).pending[1])
+    equal("elapsed",12000,war(w).elapsedMs)
+    equal("no-bind-twice",false,f:rejoin(t))
+    equal("one-restore",2,h.writes)
+end)
+
+test("return-fence",function()
+    local w,f,t,h,c,n=returnFixture()
+    w:advance(10,true)
+    equal("deadline",false,f:rejoin(t))
+    equal("expired",0,#c.restore(w,"war",f.tracker.ledger,1,{member_2=true},ground))
+    c.pump(w,8)
+    w:advance(5,true)
+    assert(w:apply(operation(w,"return")))
+    c.pump(w,8)
+    equal("another-attempt","restoring",war(w).mode)
+    equal("new-generation",true,war(w).generation>t.conflictGeneration)
+    equal("stale",false,f:rejoin(t))
+    equal("no-relabel",false,w:conflictObservation(operation(w,"bound",
+        {member=t.memberId,active=true,confirmed=true}),f.tracker.ledger,t))
+    equal("no-overwrite",false,w:conflictObservation(operation(w,"observe",
+        {member=t.memberId,at=w.state.clock.worldTimeMs,exists=true,health=115}),f.tracker.ledger,t))
+    equal("unchanged",63,war(w).observations[t.memberId].health)
+    equal("no-writes",0,h.writes)
+    local tracker=f.tracker
+    equal("blocked-until-retired",0,#c.restore(w,"war",tracker.ledger,1,{[t.memberId]=true},ground))
+    assert(tracker:cancel(t))
+    tracker:drain(t)
+    equal("only-stale",b,n.deleted)
+    n.absent=b
+    for frame=1,5 do n.frame=frame tracker:drain(t) end
+    equal("one-delete",1,n.deletes)
+    equal("free",0,tracker.ledger.count)
+    local retry=c.restore(w,"war",tracker.ledger,1,{[t.memberId]=true},ground)[1]
+    equal("same-member",t.memberId,retry.memberId)
+    equal("correct-attempt",war(w).generation,retry.conflictGeneration)
+    equal("no-old-authority",false,f:rejoin(t))
+end)
+
+test("return-clamp",function()
+    local w,f,t,h=returnFixture()
+    h.clamp=true
+    equal("clamp",false,f:rejoin(t))
+    equal("partial",62,h.hp)
+    equal("suspended",true,w.state.records[t.memberId].data.health.suspended)
+    equal("no-retry",false,f:rejoin(t))
+    equal("no-double",2,h.writes)
+    equal("hold","restoring",war(w).mode)
+end)
+
+test("return-interrupt",function()
+    local w,f,t,h=returnFixture()
+    h.leave=true
+    equal("aborted",false,f:rejoin(t))
+    equal("maximum-only",1,h.writes)
+    equal("offscreen","offscreen",war(w).mode)
+    equal("no-retry",false,f:rejoin(t))
+    equal("unchanged",115,h.hp)
 end)
 end

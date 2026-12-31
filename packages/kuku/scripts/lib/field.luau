@@ -75,8 +75,10 @@ function Field:capture(ticket, conflictId)
     return w:conflictObservation(cmd, self.tracker.ledger, ticket)
 end
 
-function Field:attributes()
-    local adapter = {owns = function(ticket) return self.tracker:owns(ticket) end}
+function Field:attributes(returning)
+    local adapter = {owns = function(ticket)
+        return self.tracker:owns(ticket) and (not returning or Conflicts.returning(self.tracker.world.state,ticket) ~= nil)
+    end}
     for _, name in ipairs({"getHealth", "getMaximum", "getActivity"}) do
         adapter[name] = function(ticket) return self:read(ticket, name) end
     end
@@ -84,6 +86,41 @@ function Field:attributes()
         adapter[name] = function(ticket, value) return self:perform(ticket, name, value) end
     end
     return self.tracker.world:attributes(self.tracker.ledger, adapter)
+end
+
+-- A successful creation alone cannot resume a battle. Check the applied
+-- look, actual position and health, then bind to the same return attempt.
+function Field:rejoin(ticket)
+    local world = self.tracker.world
+    local c = Conflicts.returning(world.state, ticket)
+    if not c or not self.tracker:owns(ticket) then return false, "stale-return" end
+    local row = world.state.records[ticket.memberId]
+    local data, old = row.data, c.observations[ticket.memberId]
+    local function presented()
+        local p = self:read(ticket, "position")
+        return type(data.lookId) == "string" and G.point(p) and G.distance(p, ticket.position) <= ticket.spacing
+            and math.abs(p[3] - ticket.position[3]) <= 0.75
+            and self:read(ticket, "look") == data.lookId
+            and Conflicts.returning(world.state, ticket) == c
+    end
+    if not presented() then return false, "presentation-unconfirmed" end
+    if old and old.health ~= nil then
+        if not old.known or old.healthAt ~= old.at or not Records.integer(old.health) or old.health == 0 then
+            return false, "unknown-health"
+        end
+        local b = self.tracker.ledger.bindings[ticket.memberId]
+        if data.health.suspended then return false, "health-suspended" end
+        if data.ai and data.ai.maxHealth and not b.healthSeen then
+            local ok, reason = self:attributes(true):health(ticket, "conflict")
+            if not ok then return false, reason end
+        end
+        if self:read(ticket, "getHealth") ~= old.health then return false, "health-unconfirmed" end
+    end
+    if not presented() then return false, "presentation-unconfirmed" end
+    local cmd = Conflicts.command(world.state, c.id, "bound", {
+        member = ticket.memberId, active = true, confirmed = true,
+    })
+    return world:conflictObservation(cmd, self.tracker.ledger, ticket)
 end
 
 function Field:counts(territory, requested)

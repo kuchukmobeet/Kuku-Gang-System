@@ -205,7 +205,8 @@ function Activities:observe(id, observedType)
     return self.present[id]
 end
 
-function Activities:reserve(id, count)
+-- Inspect without claiming, so weighted selection only includes free spots.
+function Activities:available(id, count)
     local spot = self.spots[id]
     if not spot or not Records.integer(count) or count == 0 or count > spot.capacity then return nil, "invalid-count" end
     if spot.requiresPartner and count < 2 then return nil, "needs-partner" end
@@ -223,8 +224,13 @@ function Activities:reserve(id, count)
         if #keys == count then break end
     end
     if #keys < count then return nil, "occupied" end
-    local token = table.freeze({keys = table.freeze(keys), slots = table.freeze(selected), objectId = spot.objectId})
-    for _, key in ipairs(keys) do self.occupied[key] = token end
+    return table.freeze({keys = table.freeze(keys), slots = table.freeze(selected), objectId = spot.objectId})
+end
+
+function Activities:reserve(id, count)
+    local token, issue = self:available(id, count)
+    if not token then return nil, issue end
+    for _, key in ipairs(token.keys) do self.occupied[key] = token end
     self.claims[token] = true
     return token
 end

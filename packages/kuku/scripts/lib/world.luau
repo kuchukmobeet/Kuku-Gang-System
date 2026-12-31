@@ -285,9 +285,15 @@ end
 
 function World:conflictObservation(cmd, ledger, ticket)
     local binding = ledger.bindings[cmd.member]
-    if self.physicalBlocked or not binding or binding.ticket ~= ticket or binding.status ~= "active"
+    if self.suspended or self.physicalBlocked or not binding or binding.ticket ~= ticket or binding.status ~= "active"
         or ticket.sessionId ~= self.state.sessionId or cmd.action ~= "conflict"
         or (cmd.op ~= "observe" and cmd.op ~= "bound") then return false, "unverified-binding" end
+    local c = self.state.conflictCursors[cmd.id]
+    if cmd.op == "bound" then
+        if not c or Conflicts.returning(self.state, ticket) ~= c then return false, "stale-return" end
+    elseif c and table.find(c.pending, cmd.member) then
+        return false, "pending-return"
+    end
     return commit(self, cmd, true)
 end
 

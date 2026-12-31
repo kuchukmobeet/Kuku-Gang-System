@@ -69,6 +69,12 @@ function Routines:observe(now, position, minute, weather, verified, interior)
     return status, count, profile
 end
 
+function Routines:cancel(job)
+    if job.done or self.busy[job.actors[1].ticket] ~= job then return false end
+    finish(self, job, "cancelled")
+    return true
+end
+
 local function choose(self, job)
     local roam = self.def.roaming
     if roam.mode == "route" then
@@ -81,6 +87,19 @@ local function choose(self, job)
     job.phase, job.retries = "move", 0
 end
 
+function Routines:available(spotId, count)
+    if not self.watch.ready then return false, "inactive" end
+    if self.now < (self.cooldown[spotId] or 0) then return false, "cooldown" end
+    local claim, issue = self.seats:available(spotId, count)
+    if not claim then return false, issue end
+    for i, slot in ipairs(claim.slots) do
+        if slot.unaligned or (i == 2 and G.distance(slot.position, claim.slots[1].position) < 0.8) then
+            return false, "unsafe-slots"
+        end
+    end
+    return true
+end
+
 function Routines:start(tickets, spotId)
     if not self.watch.ready or not Records.list(tickets) or #tickets < 1 or #tickets > 2 then return nil, "inactive" end
     local job = {actors = {}, index = 1, direction = 1, retries = 0}
@@ -91,15 +110,11 @@ function Routines:start(tickets, spotId)
         table.insert(job.actors, actor)
     end
     if spotId then
-        if self.now < (self.cooldown[spotId] or 0) then return nil, "cooldown" end
-        local claim, issue = self.seats:reserve(spotId, #tickets)
+        local ready, issue = self:available(spotId, #tickets)
+        if not ready then return nil, issue end
+        local claim
+        claim, issue = self.seats:reserve(spotId, #tickets)
         if not claim then return nil, issue end
-        for i, slot in ipairs(claim.slots) do
-            if slot.unaligned or (i == 2 and G.distance(slot.position, claim.slots[1].position) < 0.8) then
-                self.seats:release(claim)
-                return nil, "unsafe-slots"
-            end
-        end
         job.claim, job.spot, job.phase = claim, self.seats.spots[spotId], "approach"
     else
         if #tickets ~= 1 or self.def.roaming.mode == "stationary" then return nil, "no-route" end
@@ -115,6 +130,7 @@ local function advance(self, job)
         job.untilMs = self.now + (if wait then wait * 1000 else duration(self, self.def.roaming.pauseSeconds))
         job.phase = "dwell"
     elseif job.phase == "dwell" then
+        if job.singleTrip then return finish(self, job, "complete") end
         if self.def.roaming.mode == "route" then
             local route = self.route
             local index = job.index + job.direction
@@ -163,13 +179,20 @@ function Routines:step(job)
     end
     if job.retryAt and self.now < job.retryAt then return "backoff" end
     local complete, performing = true, job.phase == "perform"
+    -- Validate both actors before starting either half of a shared activity.
+    if performing then
+        for i, actor in ipairs(job.actors) do
+            local p, target = actor.sample.position, job.claim.slots[i].position
+            if G.distance(p, target) > 0.35 or math.abs(p[3] - target[3]) > 0.35
+                or actor.sample.facing ~= true then return finish(self, job, "misaligned") end
+        end
+    end
     for i, actor in ipairs(job.actors) do
         local slot = job.claim and job.claim.slots[i]
         local point = slot or job.point
         local target = if job.phase == "approach" then slot.approach else point.position
         local sample = actor.sample
         local distance = math.max(G.distance(sample.position, target), math.abs(sample.position[3] - target[3]))
-        if performing and (distance > 0.35 or sample.facing ~= true) then return finish(self, job, "misaligned") end
         if not actor.task then
             local peer = job.claim and job.claim.slots[3-i]
             local task = table.freeze({phase = job.phase, position = target,

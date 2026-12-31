@@ -1,4 +1,5 @@
 local Records = require("@/records")
+local Conflicts = require("@/conflicts")
 local Attributes = {}
 Attributes.__index = Attributes
 
@@ -72,6 +73,15 @@ function Attributes:health(ticket, mode)
     if mode == "initialize" then
         if old.initialized then return false, "already-initialized" end
         desired = ai.initialHealth
+    elseif mode == "conflict" then
+        if binding.healthSeen then return false, "already-bound" end
+        local c = Conflicts.returning(self.world.state, ticket)
+        local sample = c and c.observations[ticket.memberId]
+        if not sample or not sample.known or sample.healthAt ~= sample.at
+            or not Records.integer(sample.health) or sample.health < min or sample.health > ai.maxHealth then
+            return self:failure(ticket, "unknown-health")
+        end
+        desired = sample.health
     elseif mode == "restore" then
         desired = old.observed
         if not old.initialized or old.status ~= "confirmed" or not Records.integer(desired)
