@@ -253,6 +253,8 @@ test("outfit-cleanup",function()
     equal("still-held",false,q:close())
 end)
 
+require("@/prop_tests")(test,equal,wardrobeFixture,bound,populated)
+
 test("prop-retire",function()
     local q,t,h,n=wardrobeFixture()
     local state, deletes="owned",0

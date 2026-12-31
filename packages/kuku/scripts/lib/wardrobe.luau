@@ -2,6 +2,7 @@ local Appearance = require("@/appearance")
 local Catalog = require("@/catalog")
 local Factions = require("@/factions")
 local Records = require("@/records")
+local PropRequests = require("@/proprequests")
 local Wardrobe = {}
 Wardrobe.__index = Wardrobe
 
@@ -195,15 +196,38 @@ function Wardrobe:attach(ticket, model)
     return true
 end
 
-function Wardrobe:detach(ticket)
+-- Poll with the exact token returned by requestProp. Cancellation is sticky
+-- and still requires polling until the reservation is empty or held.
+function Wardrobe:requestProp(ticket, model)
+    return PropRequests.start(self, ticket, model)
+end
+
+function Wardrobe:pollProp(ticket, token, cancel)
+    local prop = self.props[ticket]
+    if prop and prop.async and prop.token == token and prop.stage == "retiring" then
+        if self:detach(ticket, token) then return "empty" end
+        return prop.stage
+    end
+    return PropRequests.poll(self, ticket, token, cancel)
+end
+
+function Wardrobe:detach(ticket, token)
     local prop = self.props[ticket]
     if not prop or prop.stage == "held" then return false end
-    local state = self.field:read(ticket, "propState", prop.identity)
+    if prop.async then
+        if token ~= prop.token then return false end
+        if prop.stage ~= "retiring" then
+            return PropRequests.poll(self, ticket, token, true) == "empty"
+        end
+    end
+    local state = self.field:read(ticket, "propState", prop.identity, prop.handle)
     if prop.stage == "retiring" then
         -- A failed lookup is not proof of deletion. Require independent
         -- existence and lifetime observations over distinct game frames.
-        local sample = self.field:read(ticket, "propAbsence", prop.identity)
+        local sample = self.field:read(ticket, "propAbsence", prop.identity, prop.handle)
         if type(sample) ~= "table" or not Records.integer(sample.frame)
+            or (prop.async and (sample.identity ~= prop.identity or sample.handle ~= prop.handle
+                or sample.epoch ~= self.field.tracker.epoch or sample.replaced ~= false))
             or (prop.frame and sample.frame < prop.frame) or sample.replaced == true then
             prop.stage = "held"
             return false
@@ -235,7 +259,7 @@ end
 function Wardrobe:close()
     self.closed = true
     for _, job in pairs(self.pending) do self:cancel(job) end
-    for ticket in pairs(self.props) do self:detach(ticket) end
+    for ticket, prop in pairs(self.props) do self:detach(ticket, prop.token) end
     return next(self.props) == nil and next(self.held) == nil
 end
 

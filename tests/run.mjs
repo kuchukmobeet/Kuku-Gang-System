@@ -44,6 +44,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   ...['save','stale','missing','reading','regression'].map(k=>'signal-'+k),
   'pause-independent', 'menu-reader', 'prop-capabilities', 'prop-duplicate', 'prop-replaced',
   'object-lifetime', 'outfit-request-mismatch',
+  ...['life','cancel','failed','refused','stale','release','parent','replacement','world',
+      'close','collision','duplicate','model','ambiguous','mid-attach','cleanup-world','cleanup-alias'].map(k=>'async-prop-'+k),
   'save-war-begin','save-war-stage','save-war-recover','save-war-return','save-war-rollback',
   'field-samples', 'outfit-confirm', 'outfit-cancel', 'outfit-cleanup', 'prop-retire', 'attribute-readback',
   'field-close', 'field-counts', 'route-progress', 'route-blocked', 'social-pair', 'object-loss', 'wander-schedule',
@@ -131,6 +133,7 @@ function session(data, instrument) {
       cpSync(join(root,'experiments','pause','reader.luau'),join(lib,'pause_reader.luau'))
       // Keep scenario bodies in their own modules under VISE's per-source limit.
       cpSync(join(root, 'tests', 'daily.luau'), join(lib, 'daily_tests.luau'))
+      cpSync(join(root, 'tests', 'proprequests.luau'), join(lib, 'prop_tests.luau'))
       for (const name of ['pause_gap','walk_observe','outfit_observe','outfit_cancel','placement_observe','prop_capabilities']) {
         const source = name === 'placement_observe' ? placementBundle() : read(join(root,'experiments',name+'.luau'))
         writeFileSync(join(lib,'probe_'+name+'.luau'), 'return function(vise)\n'+source+'\nend\n')
