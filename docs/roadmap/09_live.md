@@ -63,6 +63,10 @@
 - [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
   - [x] Resolve the fixture lookup and two scenario observation names on Tequila without enumerating or changing objects.
   - [ ] Identify one known fixture by authored location and model. The broad object survey ended in a game crash. Keep enumeration disabled.
+  - [x] Offline. Validate an authored single seat, reserve its exact lifetime and point, reject aliases and check occupancy again before use.
+  - [x] Offline. Start the timer on matching NPC and point observations. Withdraw local availability, preserve a replacement combat task and select an independent solo fallback.
+  - [x] Offline. Reopen a checkpoint made during use and require fresh fixture evidence before another reservation.
+  - [ ] Verify a safe single-target occupancy reader and point-use adapter. The VISE declarations flag both calls. See [SDK findings](../phase09-fixtures.md#where-the-search-stopped).
   - [x] Offline. Use an available independent activity after losing an object with a solo fallback. Reconsider newly available seats after wandering.
   - [x] Offline. Match an existing seat by type, perform a solo activity, lose the seat and apply the declared skip fallback.
 - [x] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
@@ -126,3 +130,4 @@
 | 09.02 | 7e368a6, 2026-12-31, Tequila Native 1.1.0-rc1, target 1.0.2.1 | One main pause cycle confirmed externally. Both readers agreed on resume. Native synthetic tests and two VMs × 2,852 assertions passed. The HUD bridge still needs live integration. | [Evidence and limits](../phase09-pause.md) |
 | 09.10, 09.14, 09.18 prerequisites | db4c682, 2026-12-31, Tequila Native 1.1.0-rc1 and Windows x64 Offline | 15 names resolved, both synthetic lifetime tests passed and two VMs × 2,886 assertions passed. Actual attachment, existing-object fallback and story reentry remain open. | [Object and save evidence](../phase09-object-gates.md) |
 | 09.18 prerequisites | 52d25d3, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Recovered a fight using synthetic world and retirement observations. Two VMs × 3,151 assertions and 738 runner checks. Live teardown proof remains open. | [Recovery protocol and results](../phase09-transition.md) |
+| 09.14 prerequisites | ef68bfb, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Synthetic chair and activity readback, fallback, interruption and checkpoint. Two VMs × 3,324 assertions and 772 runner checks. No live object calls. | [Fixture evidence](../phase09-fixtures.md) |

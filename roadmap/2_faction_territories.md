@@ -163,6 +163,8 @@ Support two kinds of object references in the design.
 - **Existing world objects** can be referenced by an authored position and expected type. They belong to the game. Never remove them during cleanup.
 - **Mod owned props** can be optional decorations with a model ID, transform, visibility distance and ownership record. They require separate streaming and cleanup.
 
+An existing object can add a `fixture` record containing exactly `model`, `headingRadians` and `scenario`. Use catalog identifiers for the model and scenario. The object's `position` is its origin. The activity references the object through `objectId` and supplies one aligned slot with the interaction position, heading and approach. Never store a handle, current occupant, lifetime or point token in this record. See [09.14 verification](../docs/phase09-fixtures.md) for matching and fallback rules. Live use still requires evidence for the specific placement and adapter.
+
 Start with existing objects and manually placed activity anchors. Add mod owned props only after validating creation, streaming, placement and removal. The SDK exposes world pool queries and a body attached prop helper. Pool queries can be unavailable, and an empty result can mean the capability is missing. The body prop helper attaches objects to a ped, so it does not provide a general furniture interaction system.
 
 ## Example configuration

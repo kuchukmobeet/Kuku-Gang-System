@@ -33,6 +33,7 @@
 | 2026-12-31 | Windows VISE Offline Luau 0.1.0 | 15ff9da | Harbor courtyard and conflict checkpoint | [09.13–16 and 09.18](phase09-daily.md) | 2,816 assertions per VM and 617 runner checks. Synthetic scheduling and reentry only. |
 | 2026-12-31 | Tequila Native 1.1.0-rc1, VISE 1.2.0 | 1.0.2.1, 49ec4be | Kingpin Bowl vicinity | [Owned member tests](phase09-members.md) | Each member and keeper run drained. A subsequent read-only object survey crashed. Game relaunched without diagnostics. |
 | 2027-01-01 | Windows x64 VISE Offline 0.1.0 | 52d25d3 | Harbor fight and disposable restart store | [09.18 transition recovery](phase09-transition.md) | Synthetic lifecycle signals. Same member, cap, position, health and elapsed time. Live retirement evidence still required. |
+| 2027-01-01 | Windows x64 VISE Offline 0.1.0 | ef68bfb | Synthetic single-seat fixture | [09.14 activity and fallback](phase09-fixtures.md) | Verified matching observations, task interruption and checkpoint isolation. Live placement and adapter remain open. |
 
 Treat each game, VISE, script or asset revision as a new test key. The packaged host starts with all live verification disabled, carries no live approvals in checkpoint data and cannot promote a successful probe to a write permission.
 

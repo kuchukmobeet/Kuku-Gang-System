@@ -64,6 +64,8 @@ Normal success, timeout, rejection after streaming and director cleanup attempt 
 
 The SDK supplies ambient behavior helpers in `npc_director.luau`. `set_ambient_wander(ped, opts)` supports a center and radius, or standard wandering. `set_scenario(ped, scenario, opts)` resolves a scenario hash and starts an in-place scenario. Their boolean results indicate that the guarded call succeeded, which does not prove the task completed. Avoid issuing a task every tick because it can reset the current behavior.
 
+For [existing-object interaction](phase09-fixtures.md), require independent object, point occupancy and NPC activity observations. VISE 1.2.0 flags the occupant getter's handle signature as critical. An in-place animation cannot establish that an NPC occupied a specific seat. No approved fixture or live interaction adapter is bundled.
+
 The native map `profiles/natives.1.0.2.1.json` and `include/vise_natives.hpp` list navigation and task names, including `TASK::TASK_FOLLOW_NAV_MESH_TO_COORD`, `TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY`, `TASK::TASK_GO_TO_ENTITY`, `TASK::GET_SCRIPT_TASK_STATUS`, `TASK::GET_NAVMESH_ROUTE_RESULT` and `TASK::GET_NAVMESH_ROUTE_DISTANCE_REMAINING`. PATH entries include `PATH::NAVMESH_REQUEST_PATH` and requested-path query names. The map records hashes and RVAs, not complete Luau signatures. A name in the map does not establish the argument layout or live availability. Confirm signatures from a verified binding or documentation before calling.
 
 No complete pedestrian route planner was demonstrated in the inspected Luau helpers. `world_nav` handles math, zones, ground and map guidance. GPS routes and blips are player-facing guidance and do not move an NPC along a route.
