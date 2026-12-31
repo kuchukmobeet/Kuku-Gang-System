@@ -14,7 +14,7 @@ There are 196 implementation and verification checks. Start at the first uncheck
 - [x] [06 · Persistent conflicts and streaming transitions](06_conflicts.md) — 18 checks
 - [x] [07 · Modular events and resource reservations](07_events.md) — 19 checks
 - [x] [08 · Faction action AI and autonomous world loop](08_decisions.md) — 19 checks
-- [ ] [09 · VISE capability verification and live territories](09_live.md) — 19 checks
+- [ ] [09 · VISE capability verification and live territories](09_live.md) — 15 of 19 checks verified
 - [ ] [10 · Editors, previews and diagnostics](10_editors.md) — 19 checks
 - [ ] [11 · Integration, regression and release evidence](11_verification.md) — 19 checks
 

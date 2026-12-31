@@ -4,6 +4,8 @@
 
 **Outcome**  Verify live ownership, appearance, movement and cleanup on the actual target host.
 
+**Progress**  15 of 19 checks passed for the documented scope. [Live field notes and limitations](../phase09-members.md) cover the latest Tequila run. Autonomous spawning and editor previews remain disabled.
+
 **Dependencies**  Start capability research after Phase 1. Integrate with Phases 2–7 after offline tests.
 
 **Design references**  [Part 1](../../roadmap/1_factions_and_presets.md) · [Part 2](../../roadmap/2_faction_territories.md) · [Part 3](../../roadmap/3_npc_and_ai_type_presets.md) · [Part 4](../../roadmap/4_persistent_faction_conflicts.md) · [Part 5](../../roadmap/5_modular_event_system.md) · [VISE evidence](../VISE_RESEARCH.md)
@@ -12,6 +14,8 @@
 
 - [x] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
 - [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
+  - [x] Confirm actual walking on a second site with two moving samples, exact floor and loaded navigation.
+  - [ ] Verify a pause signal that remains observable while the game stops calling scripts.
   - [x] Tequila Native. Confirm a terrain miss below the porch and distinguish the fallback height from the exact floor.
   - [x] Tequila Native. Observe a visible pause and resume and compare callback time with the game timer across a second pause.
   - [x] Offline. Withhold placement and elapsed time on a long callback gap, then resume from a fresh game timer sample.
@@ -30,32 +34,41 @@
   - [x] Replace same-model peds, observe actual pool slot reuse and reject both old handles.
   - [x] Reload a read-only observer while the original owner remains active. Confirm the same NPC and its eventual disappearance.
   - [x] Reject a synthetic identical handle with a different generation and deny a duplicate lifetime binding.
-- [ ] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
+- [x] **09.09** Verify a default look and a model-owned whole outfit on a confirmed test member. Poll requests, preserve body items and release collections on all exit paths.
+  - [x] Reapply the same model-owned outfit to a tracked member. Match its ID and all 37 items before and after resource release. Other outfit substitutions remain unverified.
   - [x] Tequila Native. Copy an observed model outfit into an isolated collection, poll both resources and compare all 42 item hashes before and after loading.
   - [x] Offline. Accept reordered clothing, reject a changed item count or identity and keep the independent body checks.
   - [x] Offline. Confirm a default and a model-specific outfit, check all five body slots and release owned resources on success, refusal and cancellation.
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
+  - [x] Observe a refused preset call. Discard late readiness with zero writes and apply a fresh request on the original binding.
+  - [ ] Prove a cosmetic object's exact lifetime, attachment, detachment and disappearance independently of the NPC.
   - [x] Tequila Native. Cancel a pending outfit request and retry the same model and outfit. Reject the old poll token even when the handle is reused.
   - [x] Offline. Deny late completions, retry on the same binding, verify prop retirement by absence and hold unresolved resources.
-- [ ] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
+- [x] **09.11** Read back supported health settings and record clamping. Verify vanilla behavior resumes after optional adjustments expire.
+  - [x] Verify current health and the maximum side effect twice. Observe a finite native activity return to baseline on its own.
   - [x] Tequila Native. Read both current and maximum health on an existing non-player without changing either value.
   - [x] Offline. Compare requested and observed maximum and current health, suspend on clamping and verify activity restoration by readback.
 
 ## Living territory
 
-- [ ] **09.12** Test one verified location with multiple anchors, spacing, correct floor and a blocked placement. Record requested, pending, present and quarantined counts.
+- [x] **09.12** Test one verified location with multiple anchors, spacing, correct floor and a blocked placement. Record requested, pending, present and quarantined counts.
+  - [x] Confirm two grounded members 4.948 m apart, with two requests outstanding at submission and zero quarantines.
   - [x] Tequila Native. Run the packaged allocator without spawning. Reject the occupied player position and duplicate anchor, reserve three spaced candidates and release all reservations.
   - [x] Offline. Reject a wrong floor and blocked traversal, allocate two spaced anchors and count pending, confirmed and quarantined bindings.
-- [ ] **09.13** Observe a bounded wander and authored route using actual progress and dwell. Exercise blocked paths, interrupted tasks and retry exhaustion.
+- [x] **09.13** Observe a bounded wander and authored route using actual progress and dwell. Exercise blocked paths, interrupted tasks and retry exhaustion.
+  - [x] Observe a six-metre wander, two route legs and both pauses. Interrupt a moving member and exhaust two retries on a player-occupied destination without dispatching into it.
   - [x] Offline. Exercise stop, loop and reverse endpoints. Keep an exhausted route stopped until a fresh visit.
   - [x] Offline. Check observed progress, vertical separation, dwell, route reversal, bounded wander, combat interruption and finite retries.
 - [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
+  - [ ] Identify one known fixture by authored location and model. The broad object survey ended in a game crash. Keep enumeration disabled.
   - [x] Offline. Use an available independent activity after losing an object with a solo fallback. Reconsider newly available seats after wandering.
   - [x] Offline. Match an existing seat by type, perform a solo activity, lose the seat and apply the declared skip fallback.
-- [ ] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
+- [x] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
+  - [x] Verify mutual facing, overlapping dance scenarios, observed interruption and two released reservations.
   - [x] Offline. Run a pair as one job. Recheck both positions before starting either performance and release both reservations on failure.
   - [x] Offline. Reserve distinct slots, wait for both approaches and fresh facing confirmation, then release both slots on interruption or partial refusal.
-- [ ] **09.16** Test schedule changes and repeated entry and exit. Observe varied pauses and active movement, with no continuous task reissue.
+- [x] **09.16** Test schedule changes and repeated entry and exit. Observe varied pauses and active movement, with no continuous task reissue.
+  - [x] Use a tracked walker as the boundary observer. Measure two visits, two exits and a game-clock profile change with three movement orders.
   - [x] Offline. Select supported activities by weight without consuming world random streams. Rotate a one-job budget and respect fixed population composition.
   - [x] Offline. Yield to active conflicts, cancel unsupported tasks and discard local work after a territory edit or session suspension.
   - [x] Offline. Vary wander pauses, adjust the night target gradually and retire tasks on two exits without continuous reissue.
@@ -79,7 +92,8 @@
   - [x] Offline. Capture a tracked member in an active conflict, retire the original binding and compare identity, non-default look, last observation and elapsed time after reopening the checkpoint.
   - [x] Offline prerequisite. Remove both client scripts during a pending request and reload both after binding. Require an independent surviving keeper and verify one retirement using simulated game calls.
   - [x] Offline prerequisite. Suspend and resume between ticks, reopen a Kuku checkpoint, reuse the same request number and deny stale access.
-  - [ ] Repeat the two-client loss checks with a confirmed NPC in an isolated story session. Record the state at the first tick after both clients leave.
+  - [x] Repeat the two-client loss checks with a confirmed NPC in an isolated story session. Record the state at the first tick after both clients leave.
+  - [ ] Repeat with an outstanding creation at the first loss tick. The live dual trials both started loss after binding.
   - [ ] Establish an independent game save transition and teardown signal before testing physical recovery across a story load.
 - [x] **09.19** Record unsupported features as blocked with reproduction steps. A fake adapter pass cannot complete a live checkbox.
 
@@ -100,3 +114,5 @@
 | 09.02, 09.09–12 partial | ab190a8, 2026-12-30, Tequila Native 1.0.0, VISE 1.2.0, target 1.0.2.1 | Visible menu and callback gap, ground miss, outfit reorder, reused request handle, health reads and dry placement. No member mutations. | [Field results and remaining proof](../phase09-tequila.md) |
 | 09.02, 09.09–12 regression | ab190a8, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two runs of 2,636 assertions and 591 runner checks. Lifetime reader compiled and passed synthetic checks. | [Reproduction and gate](../phase09-tequila.md#reproduction-and-remaining-gate) |
 | 09.13–16, 09.18 prerequisites | 15ff9da, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Scheduled jobs, interruptions, fallback, route endings and checkpoint return passed. Two VMs × 2,816 assertions and 617 runner checks. | [Scheduler and return evidence](../phase09-daily.md) |
+| 09.02, 09.08–16, 09.18 prerequisites | 49ec4be, 2026-12-31, Tequila Native 1.1.0-rc1, VISE 1.2.0, target 1.0.2.1 | 15 member retirements and two live dual-client retirements. Object survey crashed after cleanup. Pause, cosmetic objects, object use and event return remain open. | [Live evidence, crash and reproduction](../phase09-members.md) |
+| 09.09–13, 09.16, 09.18 | 49ec4be, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two VMs × 2,831 assertions and 653 runner checks, including nine disarmed member bundles. | [Guard changes](../phase09-members.md#offline-regression) |
