@@ -4,7 +4,7 @@
 
 **Outcome**  Verify live ownership, appearance, movement and cleanup on the actual target host.
 
-**Progress**  15 of 19 checks passed for the documented scope. [Live field notes and limitations](../phase09-members.md) cover the latest Tequila run. Autonomous spawning and editor previews remain disabled.
+**Progress**  16 of 19 checks passed for the documented scope. See [live field notes](../phase09-members.md) and [independent main-menu detection](../phase09-pause.md). Autonomous spawning and editor previews remain disabled.
 
 **Dependencies**  Start capability research after Phase 1. Integrate with Phases 2–7 after offline tests.
 
@@ -13,9 +13,9 @@
 ## Capability evidence
 
 - [x] **09.01** Record host, game and script versions, test location, capability, result and date for every live test. Reset affected verification on build changes.
-- [ ] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
+- [x] **09.02** Verify read-only player position, pause, ground and navigation queries at known walkable points. Record exact versus fallback ground values.
   - [x] Confirm actual walking on a second site with two moving samples, exact floor and loaded navigation.
-  - [ ] Verify a pause signal that remains observable while the game stops calling scripts.
+  - [x] Verify a pause signal that remains observable while the game stops calling scripts. The main-list reader stayed visible for over 20 seconds and recorded resume independently.
   - [x] Tequila Native. Confirm a terrain miss below the porch and distinguish the fallback height from the exact floor.
   - [x] Tequila Native. Observe a visible pause and resume and compare callback time with the game timer across a second pause.
   - [x] Offline. Withhold placement and elapsed time on a long callback gap, then resume from a fresh game timer sample.
@@ -116,3 +116,4 @@
 | 09.13–16, 09.18 prerequisites | 15ff9da, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Scheduled jobs, interruptions, fallback, route endings and checkpoint return passed. Two VMs × 2,816 assertions and 617 runner checks. | [Scheduler and return evidence](../phase09-daily.md) |
 | 09.02, 09.08–16, 09.18 prerequisites | 49ec4be, 2026-12-31, Tequila Native 1.1.0-rc1, VISE 1.2.0, target 1.0.2.1 | 15 member retirements and two live dual-client retirements. Object survey crashed after cleanup. Pause, cosmetic objects, object use and event return remain open. | [Live evidence, crash and reproduction](../phase09-members.md) |
 | 09.09–13, 09.16, 09.18 | 49ec4be, 2026-12-31, Windows x64, VISE Offline 0.1.0 | Two VMs × 2,831 assertions and 653 runner checks, including nine disarmed member bundles. | [Guard changes](../phase09-members.md#offline-regression) |
+| 09.02 | 7e368a6, 2026-12-31, Tequila Native 1.1.0-rc1, target 1.0.2.1 | One main pause cycle confirmed externally. Both readers agreed on resume. Native synthetic tests and two VMs × 2,852 assertions passed. The HUD bridge still needs live integration. | [Evidence and limits](../phase09-pause.md) |
