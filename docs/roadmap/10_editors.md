@@ -27,6 +27,9 @@
 - [ ] **10.09** Support creation from player or selected coordinates. Preview boundaries, height, activation distances and owner with a map label.
 - [x] **10.10** Place, move, rotate, duplicate and remove anchors, routes and spots. Display capacity, headings, approach points and occupancy.
 - [ ] **10.11** Edit member counts, time profiles, pauses, movement styles and social partner requirements. Report target, cap, anchor shortage and global usage together.
+  - [x] Offline. Edit population bounds, overnight profile, pauses, movement and partner requirement. Check current and peak shortages and round-trip the draft through storage.
+  - [x] Offline. Report pending, active, retiring, uncertain and dispatched slots. Keep previews separate and invalidate the readout on world changes.
+  - [ ] Compare editor usage with actual game dispatch and retirement on a shared ledger.
 - [x] **10.12** Isolate preview resources from the saved world. Exit during a pending request and check the session generation, reservations and cleanup.
 
 ## Conflicts, events and decisions
@@ -47,3 +50,4 @@
 | Check IDs | Revision and environment | Expected and observed result | Evidence or blocker |
 | --- | --- | --- | --- |
 | 10.01–05, 07, 10, 12–19 | 37b5b36, clean Windows VISE Offline | 1,521 assertions per VM. Menu-driven Harbor restore, receipt diagnostics, replay, editing, failed admission and isolated logical preview timeout passed. Verified outfits, attribute readback, map labels and live usage remain open. | [Walkthrough and limitations](../phase10.md) |
+| 10.11 prerequisites | 3d11888, 2027-01-01, Windows x64 VISE Offline 0.1.0 | Two VMs × 3,639 assertions and 928 runner checks. Capacity, schedule and simulated dispatch passed. | [Territory editor evidence](../phase10.md#territory-capacity-and-schedules) |
