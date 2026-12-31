@@ -256,6 +256,8 @@ end)
 test("prop-retire",function()
     local q,t,h,n=wardrobeFixture()
     local state, deletes="owned",0
+    local absence={frame=1,exists=true,lifetime="unknown"}
+    function h.propAbsence(_,id) assert(id=="prop-1:2") return absence end
     function h.createProp() return "prop-1:2" end
     function h.propState(_,id) assert(id=="prop-1:2") return state end
     function h.attach(_,handle) assert(handle==a) state="attached" return true end
@@ -268,6 +270,21 @@ test("prop-retire",function()
     equal("pending",false,q:detach(t))
     equal("still-counted",1,q.queue.propCount)
     state="missing"
+    equal("missing-alone",false,q:detach(t))
+    absence.exists,absence.lifetime=false,"missing"
+    for frame=2,5 do
+        absence.frame=frame
+        equal("not-yet",false,q:detach(t))
+        equal("same-frame",false,q:detach(t))
+    end
+    absence.frame,absence.lifetime=6,"unknown"
+    equal("interrupted-proof",false,q:detach(t))
+    absence.lifetime="missing"
+    for frame=7,10 do
+        absence.frame=frame
+        equal("rebuild-evidence",false,q:detach(t))
+    end
+    absence.frame=11
     equal("retired",true,q:detach(t))
     equal("zero",0,q.queue.propCount)
     equal("one-delete",1,deletes)
@@ -276,6 +293,42 @@ test("prop-retire",function()
     n.cfg.reuse="different-generation"
     equal("deny-stale",false,q:detach(t))
     equal("never-retarget","attached",state)
+end)
+
+test("prop-duplicate",function()
+    local calls=0
+    local host={
+        createProp=function() return "object:00AA:001" end,
+        propState=function() return "owned" end,
+        attach=function() calls+=1 return true end,
+        retireProp=function() error("ambiguous object") end,
+    }
+    local f,t,_,u=bound(populated(),host,2)
+    local q=Wardrobe.new(f,2)
+    assert(q:attach(t,"bag"))
+    equal("conflicting-owner",false,q:attach(u,"bag"))
+    equal("one-write",1,calls)
+    equal("hold-both",false,q:close())
+    equal("no-lost-capacity",2,q.queue.propCount)
+    equal("both-charged",true,q.props[t].stage=="held" and q.props[u].stage=="held")
+end)
+
+test("prop-replaced",function()
+    local q,t,h=wardrobeFixture()
+    local state,deletes="owned",0
+    function h.createProp() return "object:00AA:001" end
+    function h.propState() return state end
+    function h.attach() state="attached" return true end
+    function h.detach() state="owned" return true end
+    function h.retireProp() deletes+=1 state="missing" return true end
+    function h.propAbsence() return {frame=1,exists=false,lifetime="missing",replaced=true} end
+    assert(q:attach(t,"bag"))
+    q:detach(t)
+    q:detach(t)
+    equal("held",false,q:close())
+    equal("no-retry",false,q:close())
+    equal("charged",1,q.queue.propCount)
+    equal("once",1,deletes)
 end)
 
 test("attribute-readback",function()

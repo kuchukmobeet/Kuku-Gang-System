@@ -27,6 +27,25 @@ test("menu-reader",function()
     equal("advanced",6,epoch)
 end)
 
+test("prop-capabilities",function()
+    local callback,lines,lookups=nil,{},0
+    require("@/probe_prop_capabilities")({
+        on_tick=function(fn) callback=fn end,
+        log=function(s) table.insert(lines,s) end,
+        gameui={save_get=function() error("must not read save") end},
+        native={available=function() return true end,resolve=function()
+            lookups+=1
+            if lookups==2 then return nil end
+            return "0x123456789ABCDEF0"
+        end},
+    })
+    callback()
+    callback()
+    equal("once",15,lookups)
+    equal("log-budget",16,#lines)
+    equal("unavailable",true,lines[16]:find("resolved=14/15 save_get exposed=true",1,true)~=nil)
+end)
+
 local function diagnostic(name)
     local p={calls={},lines={},frame=0,ms=1154224,items={},release=0,drop=0,issued=0}
     local player,ped,handle=string.rep("p",16),string.rep("n",16),string.rep("r",16)

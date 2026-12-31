@@ -23,6 +23,13 @@ try {
     & $compiler @flags '/LD' "$PSScriptRoot/ped_generation.cpp" '/Fe:KukuGeneration.asi'
     if ($LASTEXITCODE) { throw 'Plugin build failed' }
     Get-FileHash -LiteralPath (Join-Path $dest.FullName 'KukuGeneration.asi')
+    & $compiler @flags '/DKUKU_OBJECT_READER' "$PSScriptRoot/../../tests/ped_generation.cpp" '/Fe:check-object.exe'
+    if ($LASTEXITCODE) { throw 'Object test build failed' }
+    & (Join-Path $dest.FullName 'check-object.exe')
+    if ($LASTEXITCODE) { throw 'Object tests failed' }
+    & $compiler @flags '/DKUKU_OBJECT_READER' '/LD' "$PSScriptRoot/ped_generation.cpp" '/Fe:KukuObjectGeneration.asi'
+    if ($LASTEXITCODE) { throw 'Object reader build failed' }
+    Get-FileHash -LiteralPath (Join-Path $dest.FullName 'KukuObjectGeneration.asi')
 } finally {
     Pop-Location
 }

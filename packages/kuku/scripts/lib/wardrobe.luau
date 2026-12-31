@@ -181,6 +181,12 @@ function Wardrobe:attach(ticket, model)
         return false
     end
     if not ok or type(identity) ~= "string" or identity == "" then return false end
+    for _, other in pairs(self.props) do
+        if other.identity == identity then
+            other.stage = "held"
+            return false
+        end
+    end
     prop.identity = identity
     if self.field:read(ticket, "propState", identity) ~= "owned" then return false end
     prop.stage = "owned"
@@ -194,9 +200,24 @@ function Wardrobe:detach(ticket)
     if not prop or prop.stage == "held" then return false end
     local state = self.field:read(ticket, "propState", prop.identity)
     if prop.stage == "retiring" then
-        if state ~= "missing" then return false end
+        -- A failed lookup is not proof of deletion. Require independent
+        -- existence and lifetime observations over distinct game frames.
+        local sample = self.field:read(ticket, "propAbsence", prop.identity)
+        if type(sample) ~= "table" or not Records.integer(sample.frame)
+            or (prop.frame and sample.frame < prop.frame) or sample.replaced == true then
+            prop.stage = "held"
+            return false
+        end
+        if state ~= "missing" or sample.exists ~= false or sample.lifetime ~= "missing" then
+            prop.absent = 0
+        elseif prop.frame ~= sample.frame then
+            prop.absent += 1
+        end
+        prop.frame = sample.frame
+        if prop.absent < 5 then return false end
+        if not self.queue:releaseProp(ticket.memberId, prop.token) then return false end
         self.props[ticket] = nil
-        return self.queue:releaseProp(ticket.memberId, prop.token)
+        return true
     end
     if state ~= prop.stage then return false end
     if state == "attached" then
@@ -205,7 +226,7 @@ function Wardrobe:detach(ticket)
         return false
     end
     if not self.field:perform(ticket, "retireProp", prop.identity) then return false end
-    prop.stage = "retiring"
+    prop.stage, prop.absent = "retiring", 0
     return false
 end
 

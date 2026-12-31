@@ -3,11 +3,12 @@
 #include <cassert>
 
 namespace {
-alignas(16) unsigned char entities[512]{};
+alignas(16) unsigned char entities[stride*2]{};
 uint32_t states[2]={0,0x1ffff};
 Guid expected{{1}};
 bool recycle=false,badGuid=false;
-Address resolveMock(const Guid*) { return reinterpret_cast<Address>(entities+256); }
+bool gone=false;
+Address resolveMock(const Guid*) { return gone ? 0 : reinterpret_cast<Address>(entities+stride); }
 void reverseMock(void*,Guid* out,int mode) {
     assert(mode==2);
     *out=badGuid ? Guid{} : expected;
@@ -31,15 +32,29 @@ int main() {
         uint64_t pad[3];
         Address slots;
         uint32_t mask;
-    } pool{reinterpret_cast<Address>(entities),256,2,{},reinterpret_cast<Address>(states),0x1ffff};
+    } pool{reinterpret_cast<Address>(entities),stride,2,{},reinterpret_cast<Address>(states),0x1ffff};
     Address global=reinterpret_cast<Address>(&pool);
     Reader r{reinterpret_cast<Address>(&global),resolveMock,reverseMock};
     Sample token{};
-    assert(!r.read(expected,token)); // not a ped
-    entities[256+48]=3;
-    assert(r.read(expected,token) && token.slot==1 && token.generation==0);
-    states[1]=0;
+    bool absent=true;
+    gone=true;
+    assert(!r.read(expected,token,&absent) && !absent);
+    gone=false;
+    entities[stride+48]=kind==3 ? 4 : 3;
     assert(!r.read(expected,token));
+    entities[stride+48]=kind;
+    pool.stride=kind==3 ? 272 : 256;
+    assert(!r.read(expected,token));
+    pool.stride=stride;
+    pool.capacity=capacityLimit+1;
+    assert(!r.read(expected,token));
+    pool.capacity=2;
+    assert(r.read(expected,token) && token.slot==1 && token.generation==0);
+    gone=true;
+    assert(!r.read(expected,token,&absent) && absent);
+    gone=false;
+    states[1]=0;
+    assert(!r.read(expected,token,&absent) && !absent);
     states[1]=0x3ffff;
     assert(r.read(expected,token) && token.generation==1);
     badGuid=true;
@@ -53,5 +68,5 @@ int main() {
     assert(!r.read(expected,token) && r.stopped);
     pool.capacity=2;
     assert(!r.read(expected,token));
-    std::puts("PASS synthetic ped generation, reuse, invalidation, ABI and request checks");
+    std::printf("PASS %s synthetic type, stride, capacity, reuse, invalidation and request checks\n",pluginName);
 }

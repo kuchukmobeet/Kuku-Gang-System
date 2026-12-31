@@ -120,7 +120,7 @@ function session(data, instrument) {
       cpSync(join(root,'experiments','pause','reader.luau'),join(lib,'pause_reader.luau'))
       // Keep scenario bodies in their own modules under VISE's per-source limit.
       cpSync(join(root, 'tests', 'daily.luau'), join(lib, 'daily_tests.luau'))
-      for (const name of ['pause_gap','walk_observe','outfit_observe','outfit_cancel','placement_observe']) {
+      for (const name of ['pause_gap','walk_observe','outfit_observe','outfit_cancel','placement_observe','prop_capabilities']) {
         const source = name === 'placement_observe' ? placementBundle() : read(join(root,'experiments',name+'.luau'))
         writeFileSync(join(lib,'probe_'+name+'.luau'), 'return function(vise)\n'+source+'\nend\n')
       }

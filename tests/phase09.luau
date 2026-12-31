@@ -760,6 +760,31 @@ test("pair-probe",function()
 end)
 
 local Generation=require("@/generation")
+test("object-lifetime",function()
+    local reply,value,duplicate
+    local read=Generation.object({
+        on=function(name,fn) assert(name=="kuku.object.generation.v1.reply") reply=fn end,
+        emit=function(name,key)
+            assert(name=="kuku.object.generation.v1.read" and #key==40)
+            reply(key..":"..value)
+            if duplicate then reply(key..":"..value) end
+        end,
+    })
+    value="0001:001"
+    local initial=read(a)
+    equal("separate-pool","object:0001:001",initial)
+    value="0001:002"
+    equal("recycled",false,read(a)==initial)
+    value="FFFF:3FF"
+    equal("last-object-slot","object:FFFF:3FF",read(a))
+    duplicate=true
+    equal("ambiguous",nil,read(a))
+    duplicate=false
+    for _,v in ipairs({"10000:000","FFFF:400","missing","object:0000:000"}) do
+        value=v
+        equal("reject-"..v,nil,read(a))
+    end
+end)
 test("generation-reader",function()
     local reply,mode,old
     local read=Generation.new({
