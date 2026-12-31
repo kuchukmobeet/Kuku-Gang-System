@@ -117,6 +117,7 @@ function session(data, instrument) {
       const probe = read(join(root, 'experiments', 'tracked_capabilities.luau'))
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
+      cpSync(join(root,'experiments','pause','reader.luau'),join(lib,'pause_reader.luau'))
       // Keep scenario bodies in their own modules under VISE's per-source limit.
       cpSync(join(root, 'tests', 'daily.luau'), join(lib, 'daily_tests.luau'))
       for (const name of ['pause_gap','walk_observe','outfit_observe','outfit_cancel','placement_observe']) {

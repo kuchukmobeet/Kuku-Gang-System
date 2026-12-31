@@ -15,8 +15,9 @@ end
 
 test("field-samples", function()
     local o = {position={4,5,8}, hit=true, z=7, nav=true, floor=true, clockPaused=false, pauseFlag=false,
-        session={}, timer=100,worldReady=true}
-    local prior = {session=o.session,timer=90}
+        session={}, timer=100,worldReady=true,menu="hidden",menuEpoch=0}
+    local prior = table.clone(o)
+    prior.timer=90
     equal("playing",true,Field.sample(prior,o).ready)
     o.worldReady=nil
     equal("unknown-load",false,Field.sample(prior,o).ready)
@@ -86,8 +87,10 @@ end
 
 test("pause-resume",function()
     local prior={timer=1154224,session={},worldReady=true,clockPaused=false,pauseFlag=false}
+    prior.menu,prior.menuEpoch="hidden",1
     local o={timer=1154241,session=prior.session,worldReady=true,clockPaused=false,pauseFlag=false,
         position={-2352.713,-5522.367,7.018},hit=true,z=5.991,nav=true,floor=true,deltaSeconds=0.25}
+    o.menu,o.menuEpoch="hidden",2
     local gap=Field.sample(prior,o)
     equal("untrusted-delta",true,gap.gap)
     equal("not-a-menu-detector","unknown",gap.pause)
@@ -101,6 +104,29 @@ test("pause-resume",function()
     equal("timer-jump",0,Field.sample(prior,o).elapsedMs)
     o.timer,prior.pauseFlag=1154263,true
     equal("resume",false,Field.sample(prior,o).ready)
+end)
+
+test("pause-independent",function()
+    local a={timer=10,session={},worldReady=true,clockPaused=false,pauseFlag=false,
+        position={1,2,4},hit=true,z=3,nav=true,floor=true,menu="hidden",menuEpoch=3}
+    local b=table.clone(a)
+    b.timer,b.menu=27,"visible"
+    equal("visible-before-flags","paused",Field.sample(a,b).pause)
+    equal("no-menu-placement",false,Field.sample(a,b).ready)
+    b.menu="unknown"
+    equal("unavailable","unknown",Field.sample(a,b).pause)
+    b.menu=nil
+    equal("no-reader",0,Field.sample(a,b).elapsedMs)
+    b.menu,b.menuEpoch="hidden",4
+    equal("whole-menu-between-ticks",false,Field.sample(a,b).ready)
+    equal("no-credit-across-menu",0,Field.sample(a,b).elapsedMs)
+    a=table.clone(b)
+    b.timer=44
+    equal("consecutive",17,Field.sample(a,b).elapsedMs)
+    a.worldReady=false
+    equal("loading-or-child-menu",false,Field.sample(a,b).ready)
+    a.worldReady,a.pauseFlag=true,nil
+    equal("missing-prior-flag",false,Field.sample(a,b).ready)
 end)
 
 test("outfit-inventory",function()

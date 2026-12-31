@@ -14,19 +14,24 @@ end
 function Field.sample(previous, observation)
     local o = observation or {}
     local result = {pause = "unknown", status = "unknown", ready = false, elapsedMs = 0}
-    if o.clockPaused == true or o.pauseFlag == true then
+    if o.menu == "visible" or o.clockPaused == true or o.pauseFlag == true then
         result.pause = "paused"
     -- A visible menu stopped ticks and the first callback after resume
     -- reported 250 ms for only 17 ms of gameplay. Hitches can do this too.
     elseif o.deltaSeconds ~= nil and (not G.nonnegative(o.deltaSeconds) or o.deltaSeconds >= 0.25) then
         result.gap = true
     elseif o.clockPaused == false and o.pauseFlag == false and previous
+        -- A separately sampled main menu can open and close between two
+        -- script callbacks. Its epoch must change on any interruption.
+        and o.menu == "hidden" and previous.menu == "hidden"
+        and Records.integer(o.menuEpoch) and o.menuEpoch == previous.menuEpoch
         and Records.integer(previous.timer) and Records.integer(o.timer) and o.timer > previous.timer
         and o.timer - previous.timer < 250
-        and previous.clockPaused ~= true and previous.pauseFlag ~= true
+        and previous.clockPaused == false and previous.pauseFlag == false
+        and previous.worldReady == true and o.worldReady == true
         and previous.session ~= nil and previous.session == o.session then
         result.pause = "playing"
-        if o.worldReady == true and previous.worldReady == true then result.elapsedMs = o.timer - previous.timer end
+        result.elapsedMs = o.timer - previous.timer
     end
     if not G.point(o.position) then return result end
     if o.hit == true and G.finite(o.z) then

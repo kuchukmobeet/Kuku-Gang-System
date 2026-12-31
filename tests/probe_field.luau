@@ -1,5 +1,32 @@
 -- Exercise the exact diagnostic sources in disposable VMs. Native responses
 -- are synthetic. Any call outside the diagnostic allowlist fails the case.
+test("menu-reader",function()
+    local reply,mode
+    local read=require("@/pause_reader").new({
+        on=function(name,fn) assert(name=="kuku.pause.v1.reply") reply=fn end,
+        emit=function(name,key)
+            assert(name=="kuku.pause.v1.read" and #key==8)
+            if mode=="none" then return end
+            if mode=="error" then error("host unavailable") end
+            if mode=="late" then reply("00000001:hidden:1") return end
+            reply(key..":"..mode)
+            if mode=="hidden:4" then reply(key..":visible:5") end
+        end,
+    })
+    mode="visible:1"
+    local value,epoch=read()
+    equal("open","visible",value)
+    equal("epoch",1,epoch)
+    for _,failure in ipairs({"none","late","error","unknown:3","hidden:4","hidden:0","hidden:bad","hidden:9007199254740992"}) do
+        mode=failure
+        equal("no-permission-"..mode,"unknown",read())
+    end
+    mode="hidden:6"
+    value,epoch=read()
+    equal("fresh","hidden",value)
+    equal("advanced",6,epoch)
+end)
+
 local function diagnostic(name)
     local p={calls={},lines={},frame=0,ms=1154224,items={},release=0,drop=0,issued=0}
     local player,ped,handle=string.rep("p",16),string.rep("n",16),string.rep("r",16)
