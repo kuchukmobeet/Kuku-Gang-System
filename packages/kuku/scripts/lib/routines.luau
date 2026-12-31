@@ -178,6 +178,11 @@ function Routines:step(job)
         return advance(self, job)
     end
     if job.retryAt and self.now < job.retryAt then return "backoff" end
+    -- A route adapter may already know the next path is occupied. Consume
+    -- the same retry budget without issuing a move into a known obstruction.
+    if job.phase == "move" and job.actors[1].sample.blocked == true then
+        return retry(self, job)
+    end
     local complete, performing = true, job.phase == "perform"
     -- Validate both actors before starting either half of a shared activity.
     if performing then

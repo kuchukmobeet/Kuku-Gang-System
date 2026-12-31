@@ -60,17 +60,29 @@ function Field:perform(ticket, operation, ...)
     return confirmed and accepted == true and self.tracker:owns(ticket)
 end
 
+-- ENTITY coordinates are a body origin above the floor. Persist and
+-- compare the supporting surface from the same grounded observation.
+local function footing(sample)
+    if type(sample) ~= "table" or not G.point(sample.position) or sample.air ~= false
+        or sample.hit ~= true or not G.finite(sample.floorZ) then return nil end
+    local p = sample.position
+    local offset = p[3] - sample.floorZ
+    if offset < 0 or offset > 1.7 then return nil end
+    return {p[1], p[2], sample.floorZ}
+end
+
 -- Sample position and health together. A failed read cannot imply death.
 function Field:capture(ticket, conflictId)
     local w = self.tracker.world
     local state = w.state
     if not state.conflictCursors[conflictId] then return false end
     local sample = self:read(ticket, "snapshot")
-    if state ~= w.state or type(sample) ~= "table" or not G.point(sample.position)
+    local point = footing(sample)
+    if state ~= w.state or not point
         or not Records.integer(sample.health) then return false end
     local cmd = Conflicts.command(state, conflictId, "observe", {
         member = ticket.memberId, at = state.clock.worldTimeMs, exists = true,
-        health = sample.health, position = sample.position,
+        health = sample.health, position = point,
     })
     return w:conflictObservation(cmd, self.tracker.ledger, ticket)
 end
@@ -97,9 +109,9 @@ function Field:rejoin(ticket)
     local row = world.state.records[ticket.memberId]
     local data, old = row.data, c.observations[ticket.memberId]
     local function presented()
-        local p = self:read(ticket, "position")
+        local p = footing(self:read(ticket, "snapshot"))
         return type(data.lookId) == "string" and G.point(p) and G.distance(p, ticket.position) <= ticket.spacing
-            and math.abs(p[3] - ticket.position[3]) <= 0.75
+            and math.abs(p[3] - ticket.position[3]) <= 0.35
             and self:read(ticket, "look") == data.lookId
             and Conflicts.returning(world.state, ticket) == c
     end

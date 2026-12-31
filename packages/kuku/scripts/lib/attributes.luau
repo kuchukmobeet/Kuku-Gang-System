@@ -99,6 +99,12 @@ function Attributes:health(ticket, mode)
     partial.observedMax = ai.maxHealth
     if call(self, ticket, row, "setHealth", desired) ~= true then return record(partial, "health-write-failed") end
     observed.health = call(self, ticket, row, "getHealth")
+    -- The current-health setter can raise the maximum as a side effect.
+    observed.finalMaximum = call(self, ticket, row, "getMaximum")
+    if observed.finalMaximum ~= ai.maxHealth then
+        partial.observedMax = nil
+        return record(partial, "maximum-changed")
+    end
     if observed.health ~= desired then return record(partial, "health-unconfirmed") end
     return record({status = "confirmed", initialized = true, observedMax = ai.maxHealth, observed = desired})
 end

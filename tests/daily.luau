@@ -180,14 +180,14 @@ test("daily-exhausted",function()
     equal("release",nil,d.r.busy[t])
     equal("exhausted",true,d.stopped[t])
     equal("no-reset",0,h.run(60).jobs)
-    equal("three-tasks",3,h.tasks)
+    equal("no-dispatch-on-blocked-retries",1,h.tasks)
     h.input.position={300,-440,14}
     h.run(0.1)
     h.run(10)
     h.input.position=d.r.def.boundary.center
     h[t].blocked=false
     equal("fresh-visit",1,h.run(0.1).jobs)
-    equal("new-route",4,h.tasks)
+    equal("new-route",2,h.tasks)
 end)
 
 test("daily-weight",function()

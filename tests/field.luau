@@ -66,8 +66,12 @@ local function wardrobeFixture(default)
         assert((stage=="stream" and id==requestHandle) or (stage=="appearance" and id==8))
         return host.ready
     end
-    function host.apply(_,handle,id)
-        assert(handle==a and id==8)
+    function host.outfitItems(_,id)
+        assert(id==requestHandle)
+        return host.requestItems or host.items
+    end
+    function host.apply(_,handle,request,id)
+        assert(handle==a and request==requestHandle and id==8)
         host.writes+=1
         return not host.reject
     end
@@ -138,6 +142,17 @@ test("outfit-inventory",function()
     local _,reason=q:start(t,2,100)
     equal("invalid-handle","cleanup-unconfirmed",reason)
     equal("no-retry",nil,q:start(t,3,100))
+end)
+
+test("outfit-request-mismatch",function()
+    local q,t,h=wardrobeFixture()
+    local job=assert(q:start(t,0,100))
+    h.ready="ready"
+    equal("load","appearance",q:tick(job,1))
+    h.requestItems={firstItem,secondItem}
+    equal("different-inventory","outfit-mismatch",q:tick(job,2))
+    equal("no-write",0,h.writes)
+    equal("both-freed","collection,outfit",table.concat(h.released,","))
 end)
 
 test("outfit-confirm",function()
@@ -275,6 +290,14 @@ test("attribute-readback",function()
     local observed=control.readbacks[t.memberId]
     equal("actual",observed.requested-1,observed.health)
     equal("no-auto-heal",false,control:health(t,"initialize"))
+    function h.setHealth(_,_,value) h.current=value h.maximum+=5 return true end
+    field,t=bound(customized(),h)
+    control=field:attributes()
+    local ok,reason=control:health(t,"initialize")
+    equal("changed-cap",false,ok)
+    equal("cap-diagnostic","maximum-changed",reason)
+    equal("cap-after",155,control.readbacks[t.memberId].finalMaximum)
+    equal("no-cap-rewrite",false,control:health(t,"initialize"))
 end)
 local G = require("@/geometry")
 local Territories = require("@/territories")
@@ -421,8 +444,8 @@ test("route-blocked",function()
     r:step(j)
     equal("bounded","exhausted",r:step(j))
     equal("terminal","exhausted",r:step(j))
-    equal("attempts",3,h.tasks)
-    equal("cleared",3,h.stops)
+    equal("occupied-retry-skipped",2,h.tasks)
+    equal("cleared",2,h.stops)
     equal("released",nil,next(r.busy))
 end)
 
@@ -537,13 +560,17 @@ local function returnFixture()
     patch.aiTypes[1].maxHealth,patch.aiTypes[1].initialHealth=150,115
     local support={minHealth=1,maxHealth=200,readback=true}
     local w=populated(uniformPool(),patch,support)
-    local f,t,n=bound(w,{snapshot=function() return {position={125,-440,14},health=63} end})
+    local sample={position={125,-440,14.947},hit=true,floorZ=14,air=false,health=63}
+    local f,t,n=bound(w,{snapshot=function() return sample end})
     local old=w.state.records[t.memberId].data
     local runtime=Territories.new(2)
     runtime.ledger=f.tracker.ledger
     runtime.session=w.state.sessionId
     w:placeResidents(runtime,{120,-440,14},0)
     assert(startWar(w,true))
+    sample.air=true
+    equal("no-airborne-checkpoint",false,f:capture(t,"war"))
+    sample.air=false
     assert(f:capture(t,"war"))
     w:placeResidents(runtime,{300,-440,14},0)
     w:advance(10,true)
@@ -580,7 +607,10 @@ local function returnFixture()
     equal("old-rejected",false,u:owns(t))
     equal("no-extra",0,#Conflicts.restore(restored,"war",u.ledger,1,{[t.memberId]=true},ground))
     local h={hp=115,max=100,writes=0,worn="cap",p=fresh.position}
-    function h.position() return h.p end
+    function h.snapshot()
+        return {position={h.p[1],h.p[2],h.p[3]+(h.offset or 0.947)},health=h.hp,
+            hit=not h.miss,floorZ=h.p[3],air=h.air==true}
+    end
     function h.look() return h.worn end
     function h.getHealth() return h.hp end
     function h.getMaximum() return h.max end
@@ -608,6 +638,13 @@ test("field-return",function()
     equal("wrong-floor",false,f:rejoin(t))
     equal("nothing-written",0,h.writes)
     h.p=t.position
+    h.miss=true
+    equal("no-ground",false,f:rejoin(t))
+    h.miss,h.air=false,true
+    equal("airborne",false,f:rejoin(t))
+    h.air,h.offset=false,2
+    equal("too-far-above-floor",false,f:rejoin(t))
+    h.offset=0.947
     equal("confirm",true,f:rejoin(t))
     equal("live","live",war(w).mode)
     equal("no-heal",63,h.hp)

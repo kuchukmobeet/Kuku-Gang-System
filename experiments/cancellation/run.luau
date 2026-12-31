@@ -78,6 +78,13 @@ local function submit()
         end
         local ok,id=tracker:submit(ticket)
         if not ok then log("submission "..tostring(id)) return ok end
+        if libs.trial then
+            table.insert(jobs,{ticket=ticket,id=id})
+            phase="trial"
+            local p=ticket.position
+            log(string.format("reserved id=%d xyz=%.3f,%.3f,%.3f",id,p[1],p[2],p[3]))
+            return true
+        end
         if supervisor then
             table.insert(jobs,{ticket=ticket,id=id})
             phase="watch"
@@ -126,6 +133,20 @@ local function tick(dt)
                 log("waiting for owner")
             else submit() end
         end
+    elseif phase=="trial" then
+        if player()~=origin or lifetime(origin)~=originToken then
+            tracker.world.suspended=true
+            tracker:current()
+            return finish("world changed")
+        end
+        local ok,reason=pcall(libs.trial.step,tracker,jobs,age,count)
+        if ok and not reason then return end
+        log("trial end "..tostring(reason).." writes="..tracker.guard.writes)
+        libs.trial.close()
+        for _,j in ipairs(jobs) do
+            if tracker.byTicket[j.ticket] then tracker:cancel(j.ticket) else j.done=true end
+        end
+        phase="drain"
     elseif phase=="waiting" then
         if age>120 then return finish("owner timeout") end
     elseif phase=="custody" then
@@ -134,7 +155,14 @@ local function tick(dt)
         if player()~=origin or lifetime(origin)~=originToken then
             tracker.world.suspended=true
         end
+        local entry=tracker.byTicket[keeper.ticket]
+        local before=entry and entry.status
+        local watching=keeper.phase=="watching"
         local status,detail=keeper:tick(age>=60)
+        if watching and keeper.loss then
+            log(string.format("loss transition %s -> %s slots=%d requests=%d handles=%d",
+                tostring(before),tostring(entry and entry.status),ledger.count,size(tracker.byId),size(tracker.guard.handles)))
+        end
         local current=status.." "..tostring(detail)
         if current~=previous then log(current) previous=current end
         if status=="finished" or status=="quarantined" then
@@ -176,6 +204,7 @@ vise.on_tick(function(dt)
     if not ok then finish("error "..tostring(err)) end
 end)
 vise.on_unload(function(reason)
+    if libs.trial and reason~="shutdown" and not tracker.sealed then libs.trial.close() end
     if reason~="shutdown" then unstream() end
     if ledger.count>0 then log("unresolved at unload="..ledger.count) end
 end)

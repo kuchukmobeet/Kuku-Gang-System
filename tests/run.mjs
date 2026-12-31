@@ -129,6 +129,15 @@ function session(data, instrument) {
         read(join(root,'tests','field.luau')) + '\n' + read(join(root,'tests','probe_field.luau')) + '\nend\n')
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
+      for (const mode of ['look','retry','health','site','social','route','wander','schedule','blocked']) {
+        const pair = ['site','social'].includes(mode)
+        const src = cancellationBundle(pair,false,mode)
+        check('disarmed-'+mode,true,src.startsWith('local armed = false'))
+        check('self-contained-'+mode,false,/\brequire\s*\(/.test(src))
+        writeFileSync(join(lib,'member_'+mode+'.luau'),'return function(vise)\n'+src+'\nend\n')
+        appendFileSync(entry,'\ndo local message\nrequire("@/member_'+mode+'")({log=function(s) message=s end})\n'+
+          'assert(message=="[KukuCancel] disarmed") end\n')
+      }
       for (const role of ['supervisor','owner','replacement']) {
         const bundle = recoveryBundle(role,'pending','offline01')
         check('recovery-disarmed',false,bundle.includes('local armed = true'))

@@ -156,7 +156,12 @@ function Wardrobe:tick(job, now)
     if not matching(job.items, inventory(field:read(ticket, "collectionItems", job.collection))) then
         return finish(self, job, "items-changed")
     end
-    if not field:perform(ticket, "apply", job.collection) then return finish(self, job, "apply-failed") end
+    -- Collection appearance alone can erase the equipped outfit ID. Require
+    -- the actual model request to match the checked inventory before use.
+    if not matching(job.items, inventory(field:read(ticket, "outfitItems", job.outfit))) then
+        return finish(self, job, "outfit-mismatch")
+    end
+    if not field:perform(ticket, "apply", job.outfit, job.collection) then return finish(self, job, "apply-failed") end
     job.stage = "verify"
     return job.stage
 end
