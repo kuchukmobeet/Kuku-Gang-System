@@ -42,6 +42,8 @@
 - [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
   - [x] Observe a refused preset call. Discard late readiness with zero writes and apply a fresh request on the original binding.
   - [x] Verify the object reader on synthetic slot reuse and reject duplicate owners. Require five independent frames of absence after deletion in offline tests.
+  - [x] Offline. Cancel before and during asynchronous attachment, drain a late result once and require later parent and detachment observations.
+  - [x] Offline. Reject duplicate requests, reused tokens, foreign parents and an identity or world change during disposal. Keep ambiguous reservations charged.
   - [ ] Prove a cosmetic object's exact lifetime, attachment, detachment and disappearance independently of the NPC.
   - [x] Tequila Native. Cancel a pending outfit request and retry the same model and outfit. Reject the old poll token even when the handle is reused.
   - [x] Offline. Deny late completions, retry on the same binding, verify prop retirement by absence and hold unresolved resources.
@@ -131,3 +133,4 @@
 | 09.10, 09.14, 09.18 prerequisites | db4c682, 2026-12-31, Tequila Native 1.1.0-rc1 and Windows x64 Offline | 15 names resolved, both synthetic lifetime tests passed and two VMs × 2,886 assertions passed. Actual attachment, existing-object fallback and story reentry remain open. | [Object and save evidence](../phase09-object-gates.md) |
 | 09.18 prerequisites | 52d25d3, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Recovered a fight using synthetic world and retirement observations. Two VMs × 3,151 assertions and 738 runner checks. Live teardown proof remains open. | [Recovery protocol and results](../phase09-transition.md) |
 | 09.14 prerequisites | ef68bfb, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Synthetic chair and activity readback, fallback, interruption and checkpoint. Two VMs × 3,324 assertions and 772 runner checks. No live object calls. | [Fixture evidence](../phase09-fixtures.md) |
+| 09.10 prerequisites | 0cf48f5, 2027-01-01, Windows x64, VISE Offline 0.1.0 | 17 delayed prop scenarios. Two VMs × 3,507 assertions and 810 runner checks. No live object calls. | [Prop evidence](../phase09-object-gates.md#delayed-prop-creation) |

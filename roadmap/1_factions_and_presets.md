@@ -57,6 +57,7 @@ For our first release, use a dedicated NPC appearance adapter around the documen
 - Hats, glasses, watches, necklaces and similar items may be part of an outfit collection when the game supplies compatible pieces.
 - For cosmetic objects outside the wardrobe, `scripts/lib/body_prop.luau` attaches a streamed object to a bone. It supports position and rotation offsets and calibrates bone axes. The helper has its own streaming, attachment and cleanup lifecycle.
 - Attached props are separate entities. Budget them, validate attachment and remove owned objects when a member despawns. The helper notes that a late-created object can outlive a cancelled request or script unload. Avoid treating a successful request as proof of attachment.
+- For [delayed prop creation](../docs/phase09-object-gates.md#delayed-prop-creation), keep the reservation until the exact request fails without an object or disposal is independently confirmed. Drain late arrivals before retiring the member. Use a fresh token for each attempt.
 - Start with outfit accessories. Offer attached props as a later feature after checking performance, clipping, movement and cleanup. Custom mesh creation and streaming require a separate asset workflow.
 
 ## Feature list

@@ -20,7 +20,23 @@ The [VISE pool definitions](https://github.com/letilav0/VISE/blob/v1.2.0/core/in
 
 **Remaining live proof.** This session has native plugin watching disabled. The new objects and pause plugins were built outside the game and have not been loaded. In an isolated start, recheck ped generation with the new build first. Use a single tracked creation and wait for the exact result. Check object type, model, ownership, generation and member binding before every write. Confirm the precise attachment parent and a later detached state before one deletion. Require all five absence samples and an empty ledger. No nearest-object ownership inference is allowed. The live adapter for asynchronous prop creation and attachment is still needed.
 
+### Delayed prop creation
+
+**2027-01-01, revision `0cf48f5`, Windows x64, VISE Offline 0.1.0.** The [asynchronous coordinator](../packages/kuku/scripts/lib/proprequests.luau) is now implemented behind an injected adapter. The game-facing implementation of that adapter and live proof remain open. The packaged mod still has cosmetic props disabled.
+
+The [VISE completion path](https://github.com/letilav0/VISE/blob/v1.2.0/core/src/tracked_spawn.cpp#L315-L341) distinguishes cancellation from releasing a pending result. A detached request can complete without deleting the entity. Kuku therefore keeps a cancelled request charged and polls its exact result while the original tracker remains valid.
+
+1. Call `Wardrobe:requestProp(ticket, model)` once. A returned token identifies the attempt even if a later request reuses the number. Explicit refusal frees the slot. An ambiguous submission holds capacity.
+2. Poll `Wardrobe:pollProp(ticket, token, cancel)` on successive ticks. Cancellation persists. A confirmed terminal failure without an entity releases the request and slot. A successful result needs the exact token, request, handle, independent lifetime, object type, model, script ownership and current world. Release the result once after validation.
+3. Recheck the object on a later frame before attachment. Verify both the parent handle and its NPC lifetime on a subsequent frame. Cancellation before attachment skips it. Cancellation during attachment waits for the parent observation. Never retry an unconfirmed write.
+4. After one detach, wait for a later free observation. Check again before one deletion. Confirm absence on five distinct frames against the same object and world. Repeated frames cannot advance cleanup. Changed identity, unresolved ownership or loss of the world prevents releasing the slot.
+5. Drain with `close()` before retiring the NPC. Keep calling while a result or readback is pending. A held reservation needs independent reconciliation. Losing the issuing process or tracker does not imply cleanup. This path assumes a surviving observer and grants no authority across save loads.
+
+Run `node tests/run.mjs`. The [17 asynchronous cases](../tests/proprequests.luau) passed within 3,507 assertions per VM in two fresh VMs and 810 runner checks. A late cancelled result produced one release, no attachment and one deletion. Cancellation during attachment waited for the parent and detached once. A foreign parent, stale token, duplicate result, mismatched model, release failure or interrupted final absence sample did not free uncertain capacity. All object calls were synthetic.
+
 ## 09.14 · Existing fixtures
+
+The [single-seat controller and fallback](phase09-fixtures.md) passed offline. A live map placement and safe observation calls remain unverified.
 
 The [object survey incident](phase09-members.md#cleanup-and-0914-incident) rules out the broad survey for this test. The three name lookups in the last table row above made no object calls. Use a known authored model and transform, verify occupancy and activity independently, then withdraw Kuku's local availability and observe its fallback. Never delete, move or claim a world fixture. No verified fixture was available in this session.
 
