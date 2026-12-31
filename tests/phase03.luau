@@ -272,6 +272,27 @@ local function aligned(d)
     }
 end
 
+test("fixture-authoring",function()
+    local function setup(d)
+        aligned(d)
+        local s=d.activitySpots[1]
+        s.objectId,s.type,s.requiresPartner="chair","rest",false
+        d.objects={{id="chair",kind="existing",expectedType="seat",position=s.position,
+            fixture={model="test_chair",headingRadians=0,scenario="test_sit"}}}
+    end
+    invalidSite("invalid-fixture-slot",setup)
+    invalidSite("invalid-fixture-slot",function(d)
+        setup(d)
+        d.activitySpots[1].capacity=1
+        d.activitySpots[1].slots=nil
+    end)
+    for _,key in ipairs({"model","headingRadians","scenario"}) do
+        invalidSite("invalid-fixture",function(d) setup(d) d.objects[1].fixture[key]=nil end)
+    end
+    invalidSite("invalid-fixture",function(d) setup(d) d.objects[1].kind="decoration" end)
+    invalidSite("invalid-fixture",function(d) setup(d) d.objects[1].fixture.identity="old-chair" end)
+end)
+
 test("movement", function()
     for _, style in ipairs({"reverse", "loop", "stop"}) do
         local d = site(route)

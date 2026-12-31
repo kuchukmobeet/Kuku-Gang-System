@@ -15,6 +15,7 @@ World.__index = World
 function World.new(id, seed, report, support)
     assert(Records.id(id))
     return setmetatable({
+        physicalEpoch = table.freeze({}),
         state = table.freeze({
             worldId = id, sessionId = table.freeze({}), worldRevision = 0,
             records = table.freeze({}), counters = table.freeze({}), retired = table.freeze({}),

@@ -1,6 +1,7 @@
 -- One controller per compiled territory and physical session. Only world
 -- time advances deadlines. The adapter supplies observations and task tokens.
 local Activities = require("@/activities")
+local Fixtures = require("@/fixtures")
 local G = require("@/geometry")
 local Records = require("@/records")
 local Sources = require("@/sources")
@@ -116,6 +117,7 @@ function Routines:start(tickets, spotId)
         claim, issue = self.seats:reserve(spotId, #tickets)
         if not claim then return nil, issue end
         job.claim, job.spot, job.phase = claim, self.seats.spots[spotId], "approach"
+        if claim.fixture then self.seats.users[claim] = job.actors[1] end
     else
         if #tickets ~= 1 or self.def.roaming.mode == "stationary" then return nil, "no-route" end
         choose(self, job)
@@ -184,6 +186,8 @@ function Routines:step(job)
         return retry(self, job)
     end
     local complete, performing = true, job.phase == "perform"
+    local fixture = job.claim and job.claim.fixture
+    local observed = fixture and self.seats.samples[job.claim.objectId]
     -- Validate both actors before starting either half of a shared activity.
     if performing then
         for i, actor in ipairs(job.actors) do
@@ -200,16 +204,34 @@ function Routines:step(job)
         local distance = math.max(G.distance(sample.position, target), math.abs(sample.position[3] - target[3]))
         if not actor.task then
             local peer = job.claim and job.claim.slots[3-i]
+            if performing and fixture and not Fixtures.free(self.field, actor.ticket,
+                self.seats.objects[job.claim.objectId], observed, slot) then
+                return finish(self, job, job.spot.fallback)
+            end
             local task = table.freeze({phase = job.phase, position = target,
                 heading = if job.phase ~= "approach" then point.headingRadians else nil,
                 face = if peer and job.phase ~= "approach" then peer.position else nil,
                 activity = if performing then job.spot.type else nil,
+                fixture = if performing then observed else nil,
                 objectId = if performing then job.spot.objectId else nil})
-            if not self.field:perform(actor.ticket, "task", task) then return finish(self, job, "refused") end
+            local operation = if task.fixture then "useFixture" else "task"
+            if not self.field:perform(actor.ticket, operation, task) then return finish(self, job, "refused") end
             actor.task, actor.best, actor.deadline = task, distance, self.now + 5000
-            if performing and i == 1 then job.untilMs = self.now + duration(self, job.spot.durationSeconds) end
+            if task.fixture then actor.deadline = self.now + 8000
+            elseif performing and i == 1 then job.untilMs = self.now + duration(self, job.spot.durationSeconds) end
             complete = false
         elseif performing then
+            if fixture then
+                if not Fixtures.using(observed, actor) then
+                    if job.untilMs or self.now >= actor.deadline then return finish(self, job, job.spot.fallback) end
+                    return "starting"
+                end
+                if not job.untilMs then
+                    if self.now >= actor.deadline then return finish(self, job, job.spot.fallback) end
+                    actor.usingFixture = true
+                    job.untilMs = self.now + duration(self, job.spot.durationSeconds)
+                end
+            end
             if self.now < job.untilMs then complete = false end
         elseif distance > 0.35 or (job.phase == "align"
             and (sample.facing ~= true or sample.facingTask ~= actor.task)) then

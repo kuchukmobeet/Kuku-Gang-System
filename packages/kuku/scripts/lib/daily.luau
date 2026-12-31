@@ -46,6 +46,7 @@ local function choose(self, input, t, peer)
     for _, spot in ipairs(r.def.activitySpots) do
         local pair = spot.requiresPartner
         if spot.weight > 0 and input.activities and input.activities[spot.type] == true
+            and not (self.solo[t] and spot.objectId)
             and (not pair or (peer and not self.solo[t] and not self.solo[peer]))
             and r:available(spot.id, if pair then 2 else 1) then
             total += spot.weight
@@ -127,7 +128,7 @@ function Daily:tick(input, budget)
     if r.def.population.composition or state.mappings[r.def.id] then
         result.profile, result.target = "fixed-composition", r.def.population.target
     end
-    for id in pairs(r.seats.objects) do r.seats:observe(id, input.objects and input.objects[id]) end
+    for id in pairs(r.seats.objects) do r.seats:observe(id, input.objects and input.objects[id], tracker.epoch) end
     local order, allowed = eligible(self, state, result.target)
     for _, map in ipairs({self.rest, self.solo, self.stopped}) do
         for t in pairs(map) do if not allowed[t] then map[t] = nil end end

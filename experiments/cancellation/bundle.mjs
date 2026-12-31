@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 export function cancellationBundle(pair = false, recovery = false, trial = null) {
   const read = path => readFileSync(resolve(import.meta.dirname, path + '.luau'), 'utf8')
   const modules = ['records','sources','geometry','catalog','placement','ownership','transition','tracked_peds','generation']
-  if (['social','schedule','blocked'].includes(trial)) modules.push('activities')
+  if (['social','schedule','blocked'].includes(trial)) modules.push('fixtures','activities')
   if (trial==='blocked') modules.push('routines')
   const parts = ['local armed = false', 'if not armed then vise.log("[KukuCancel] disarmed") return end',
     'local pair = ' + pair, 'local libs={}']

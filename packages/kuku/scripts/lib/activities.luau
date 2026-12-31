@@ -1,6 +1,7 @@
 local G = require("@/geometry")
 local Records = require("@/records")
 local Catalog = require("@/catalog")
+local Fixtures = require("@/fixtures")
 local Activities = {}
 Activities.__index = Activities
 
@@ -56,7 +57,9 @@ local function objects(d)
             or not G.inside(d.boundary, object.position) then return nil, "invalid-object" end
         if object.kind == "existing" then
             if not Catalog.id(object.expectedType) then return nil, "missing-object-type" end
+            if object.fixture ~= nil and not Fixtures.valid(object.fixture) then return nil, "invalid-fixture" end
         elseif object.kind == "decoration" then
+            if object.fixture ~= nil then return nil, "invalid-fixture" end
             if not Catalog.id(object.model) or not G.heading(object.headingRadians)
                 or not G.nonnegative(object.visibilityDistance) then return nil, "invalid-decoration" end
         else
@@ -108,6 +111,10 @@ local function spots(d, anchors)
         if spot.objectId ~= nil and not byObject[spot.objectId] then return "missing-object" end
         local issue = slots(spot, d.boundary)
         if issue then return issue end
+        local object = byObject[spot.objectId]
+        if object and object.fixture and (spot.capacity ~= 1 or spot.slots[1].unaligned) then
+            return "invalid-fixture-slot"
+        end
         byId[spot.id] = spot
         table.insert(result, spot)
     end
@@ -180,7 +187,8 @@ end
 
 -- Slot claims are scoped to one compiled site. Never own or delete existing objects.
 function Activities.new(def)
-    local self = setmetatable({def = def, objects = {}, spots = {}, present = {}, occupied = {}, claims = {}}, Activities)
+    local self = setmetatable({def = def, objects = {}, spots = {}, present = {}, occupied = {}, claims = {},
+        samples = {}, frames = {}, users = {}}, Activities)
     for _, object in ipairs(def.objects) do self.objects[object.id] = object end
     for _, spot in ipairs(def.activitySpots) do self.spots[spot.id] = spot end
     return self
@@ -189,14 +197,44 @@ end
 function Activities:release(token)
     if not self.claims[token] then return false end
     for _, key in ipairs(token.keys) do self.occupied[key] = nil end
+    -- An observation made while a member was using the fixture cannot
+    -- authorize another reservation, including under a different spot ID.
+    if token.fixture then
+        for id, sample in pairs(self.samples) do
+            if sample.identity == token.fixture.identity or sample.point == token.fixture.point then
+                self.samples[id], self.present[id] = nil, false
+            end
+        end
+    end
     self.claims[token] = nil
+    self.users[token] = nil
     return true
 end
 
-function Activities:observe(id, observedType)
+function Activities:observe(id, observedType, epoch)
     local object = self.objects[id]
     if not object or object.kind ~= "existing" then return false end
-    self.present[id] = observedType == object.expectedType
+    if object.fixture then
+        local sample = Fixtures.read(object, observedType, epoch)
+        if sample and sample.frame <= (self.frames[id] or -1) then sample = nil end
+        if sample then
+            self.frames[id] = sample.frame
+            local reserved = self.occupied["object/" .. id]
+            local actor = self.users[reserved]
+            if reserved and (not Fixtures.matches(sample, reserved.fixture)
+                or not Fixtures.aligned(sample, reserved.slots[1])) then
+                sample = nil
+            elseif actor and actor.usingFixture and sample.occupant ~= actor.ticket then
+                sample = nil
+            elseif sample.occupant ~= false and (not actor or actor.ticket ~= sample.occupant
+                or not actor.task or actor.task.phase ~= "perform") then
+                sample = nil
+            end
+        end
+        self.samples[id], self.present[id] = sample, sample ~= nil
+    else
+        self.present[id] = observedType == object.expectedType
+    end
     if not self.present[id] then
         for token in pairs(self.claims) do
             if token.objectId == id then self:release(token) end
@@ -224,7 +262,17 @@ function Activities:available(id, count)
         if #keys == count then break end
     end
     if #keys < count then return nil, "occupied" end
-    return table.freeze({keys = table.freeze(keys), slots = table.freeze(selected), objectId = spot.objectId})
+    local fixture = self.samples[spot.objectId]
+    if fixture then
+        if not Fixtures.aligned(fixture, selected[1]) then return nil, "point-misaligned" end
+        -- Prevent double booking through two spot names or object aliases.
+        for _, key in ipairs({"object/" .. spot.objectId, "identity/" .. fixture.identity, "point/" .. fixture.point}) do
+            if self.occupied[key] then return nil, "occupied" end
+            table.insert(keys, key)
+        end
+    end
+    return table.freeze({keys = table.freeze(keys), slots = table.freeze(selected),
+        objectId = spot.objectId, fixture = fixture})
 end
 
 function Activities:reserve(id, count)

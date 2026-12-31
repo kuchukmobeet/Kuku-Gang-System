@@ -49,6 +49,8 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'field-close', 'field-counts', 'route-progress', 'route-blocked', 'social-pair', 'object-loss', 'wander-schedule',
   'field-return', 'pause-resume', 'outfit-inventory', 'probe-field', 'probe-outfit', 'probe-retry',
   'daily-patrol', 'daily-social', 'daily-fallback', 'daily-opportunity', 'daily-shutdown', 'daily-routes',
+  ...['authoring','evidence','fallback','completed','late','race','replacement','foreign','readback',
+      'duplicate','alias','vacated','no-adapter','solo','checkpoint'].map(k=>'fixture-'+k),
   'return-fence', 'return-clamp', 'return-interrupt', 'daily-exhausted', 'daily-weight']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {

@@ -77,6 +77,253 @@ local function benches(d)
     d.activitySpots[2]=other
 end
 
+-- Authored test data only. These names and transforms do not describe GTA.
+local function chair(def)
+    benches(def)
+    local spot=def.activitySpots[1]
+    spot.capacity,spot.slots[2],spot.durationSeconds=1,nil,{4,4}
+    def.objects[1].fixture={model="test_chair",scenario="test_sit",headingRadians=0}
+end
+
+local function trial(count)
+    local d,h,t,u,w=setup(chair,count or 1)
+    local raw={objectId="bench",model="test_chair",kind="seat",headingRadians=math.pi*2,
+        scenario="test_sit",point="point1",identity="chair1",position={125,-440,14},
+        pointPosition={124,-440,14},frame=0,epoch=w.physicalEpoch,occupant=false,
+        fresh=true,existing=true,unique=true,active=true}
+    assert(raw.epoch)
+    h.input.movement=false
+    h.input.activities={rest=true}
+    h.input.objects={bench=raw}
+    h.uses=0
+    function h.fixture(ticket,id)
+        assert(ticket==t and id=="bench")
+        return h.dispatch or raw
+    end
+    function h.useFixture(ticket,handle,task)
+        assert(ticket==t and task.phase=="perform" and task.fixture.identity=="chair1")
+        assert(task.fixture.point=="point1" and task.fixture.scenario=="test_sit")
+        assert(not task.fixture.handle and table.isfrozen(task.fixture))
+        h.uses+=1
+        return h.task(ticket,handle,task)
+    end
+    function h.tick(seconds,budget)
+        raw.frame+=1
+        if h[t].interaction then h[t].interaction.frame=raw.frame end
+        return h.run(seconds or 0.1,budget)
+    end
+    function h.approach()
+        h.tick()
+        local job=assert(d.r.busy[t])
+        h[t].position=h[t].task.position
+        h.tick()
+        h.tick()
+        h[t].position=h[t].task.position
+        h[t].facing,h[t].facingTask=true,h[t].task
+        h.tick()
+        equal("aligned","perform",job.phase)
+        return job
+    end
+    function h.seated()
+        local job=h.approach()
+        h.tick()
+        equal("dedicated-task",1,h.uses)
+        h.tick(2)
+        equal("no-use-yet",nil,job.untilMs)
+        raw.occupant=t
+        h.tick(1)
+        equal("occupancy-alone",nil,job.untilMs)
+        h[t].interaction={task=h[t].task,identity="chair1",point="point1",scenario="test_sit"}
+        h.tick()
+        equal("confirmed-duration",4000,job.untilMs-d.r.now)
+        return job
+    end
+    return d,h,t,raw,u
+end
+
+test("fixture-evidence",function()
+    local d,h,t,raw=trial()
+    local seats=d.r.seats
+    local function probe(s)
+        raw.frame+=1
+        if type(s)=="table" then s.frame=raw.frame end
+        equal("not-available",false,seats:observe("bench",s,raw.epoch))
+        equal("not-claimed",nil,seats:reserve("conversation_corner",1))
+    end
+    probe("seat")
+    for key,bad in pairs({identity="",point="",model="copy",kind="table",scenario="other",
+        objectId="elsewhere",existing=false,unique=false,active=false,fresh=false,epoch={},
+        position={125,-440,15},headingRadians=0.1,occupant=t}) do
+        local copy=table.clone(raw)
+        copy[key]=bad
+        probe(copy)
+    end
+    local unknown=table.clone(raw)
+    unknown.occupant=nil
+    probe(unknown)
+    raw.pointPosition={125,-440,14}
+    equal("wrong-point",0,h.tick().jobs)
+    raw.pointPosition={124,-440,14}
+    equal("one-job",1,h.tick().jobs)
+    equal("stale",1,h.run(0.1,0).cancelled)
+    equal("released",nil,next(seats.occupied))
+    equal("no-use",0,h.uses)
+end)
+
+test("fixture-fallback",function()
+    local d,h,t,raw=trial()
+    local job=h.seated()
+    h.input.objects={}
+    h.input.activities.watch=true
+    equal("withdraw",1,h.tick(0.1,0).cancelled)
+    equal("ended","cancelled",job.done)
+    equal("free",nil,next(d.r.seats.occupied))
+    equal("no-users",nil,next(d.r.seats.users))
+    equal("no-changes","chair1",raw.identity)
+    equal("stopped",h.tasks,h.stops)
+    equal("one-use",1,h.uses)
+    equal("next",1,h.tick().jobs)
+    equal("solo","watch",d.r.busy[t].spot.type)
+    equal("independent",nil,d.r.busy[t].claim.objectId)
+end)
+
+test("fixture-completed",function()
+    local d,h,t=trial()
+    local job=h.seated()
+    h.tick(3.999)
+    equal("held",job,d.r.busy[t])
+    h.tick(.002)
+    equal("finished","complete",job.done)
+    equal("released",nil,next(d.r.seats.occupied))
+    equal("one-use",1,h.uses)
+    equal("balanced",h.tasks,h.stops)
+end)
+
+test("fixture-checkpoint",function()
+    local d,h=trial()
+    h.seated()
+    local Checkpoint=require("@/checkpoint")
+    local w=d.r.field.tracker.world
+    local bank=assert(Checkpoint.pack(w.state,"Seat",1))
+    local restored=assert(Checkpoint.unpack(bank,w.state.worldId))
+    local def=restored.records[d.r.def.id].data
+    local f=def.objects[1].fixture
+    equal("authored","test_chair",f.model)
+    equal("scenario","test_sit",f.scenario)
+    equal("no-runtime-id",nil,f.identity)
+    local fresh=require("@/activities").new(def)
+    equal("no-occupancy",nil,next(fresh.claims))
+    equal("new-proof-required",nil,fresh:reserve("conversation_corner",1))
+end)
+
+test("fixture-late",function()
+    local d,h,t=trial()
+    local job=h.approach()
+    h.tick()
+    h.tick(8)
+    equal("timeout","solo",job.done)
+    equal("released",nil,next(d.r.seats.occupied))
+    equal("no-reissue",1,h.uses)
+    equal("fallback",true,d.solo[t])
+    equal("balanced",h.tasks,h.stops)
+end)
+
+test("fixture-race",function()
+    local d,h,t,raw=trial()
+    local job=h.approach()
+    h.dispatch=table.clone(raw)
+    h.dispatch.frame+=1
+    h.dispatch.occupant={}
+    h.tick()
+    equal("stolen","solo",job.done)
+    equal("no-use",0,h.uses)
+    equal("no-claim",nil,next(d.r.seats.claims))
+end)
+
+for _,mode in ipairs({"replacement","foreign","readback"}) do
+    test("fixture-"..mode,function()
+        local d,h,t,raw=trial()
+        local job=h.seated()
+        if mode=="replacement" then raw.identity="chair2"
+        elseif mode=="foreign" then h[t].task="combat" raw.occupant={}
+        else h[t].interaction.point="other" end
+        h.tick()
+        equal("aborted",true,job.done~=nil and job.done~="complete")
+        equal("eligible",true,d.solo[t])
+        equal("released",nil,next(d.r.seats.occupied))
+        equal("unchanged",if mode=="foreign" then "combat" else false,h[t].task)
+        equal("no-repeat",1,h.uses)
+    end)
+end
+
+test("fixture-duplicate",function()
+    local d,h,t,raw,u=trial(2)
+    equal("only-one",1,h.tick().jobs)
+    equal("second-free",nil,d.r.busy[u])
+    equal("reserved",false,d.r:available("conversation_corner",1))
+    raw.point="point2"
+    equal("displaced",1,h.tick(0.1,0).cancelled)
+    equal("no-use",0,h.uses)
+end)
+
+test("fixture-vacated",function()
+    local d,h,t,raw=trial()
+    h.seated()
+    raw.occupant=false
+    equal("cancel-free-of-budget",1,h.tick(0.1,0).cancelled)
+    equal("released",nil,next(d.r.seats.occupied))
+    equal("fallback",true,d.solo[t])
+    equal("confirmed-stop",false,h[t].task)
+end)
+
+test("fixture-no-adapter",function()
+    local d,h,t=trial()
+    local job=h.approach()
+    h.useFixture=nil
+    h.tick()
+    equal("unsupported","refused",job.done)
+    equal("no-generic-task",2,h.tasks)
+    equal("no-current-task",false,h[t].task)
+    equal("released",nil,next(d.r.seats.occupied))
+end)
+
+test("fixture-alias",function()
+    local d,h,t,raw=trial()
+    local seats=d.r.seats
+    local alias=mutable(seats.objects.bench)
+    alias.id="second"
+    seats.objects.second=alias
+    local spot=mutable(seats.spots.conversation_corner)
+    spot.id,spot.objectId="another","second"
+    seats.spots.another=spot
+    local copy=table.clone(raw)
+    copy.objectId="second"
+    assert(seats:observe("bench",raw,raw.epoch))
+    assert(seats:observe("second",copy,raw.epoch))
+    local first=assert(seats:reserve("conversation_corner",1))
+    equal("same-object",nil,seats:reserve("another",1))
+    copy.identity,copy.frame="other",1
+    assert(seats:observe("second",copy,raw.epoch))
+    equal("same-point",nil,seats:reserve("another",1))
+    assert(seats:release(first))
+    equal("new-observation-required",nil,seats:reserve("another",1))
+    equal("no-leaks",nil,next(seats.occupied))
+end)
+
+test("fixture-solo",function()
+    local d,h,t,raw=trial()
+    h.seated()
+    h.input.objects={}
+    h.tick()
+    equal("solo",true,d.solo[t])
+    h.input.objects={bench=raw}
+    raw.occupant=false
+    equal("no-object-retry",0,h.tick(31).jobs)
+    h.input.activities.watch=true
+    equal("available",1,h.tick().jobs)
+    equal("independent","watch",d.r.busy[t].spot.type)
+end)
+
 test("daily-fallback",function()
     local d,h,t=setup(benches,1)
     h.input.activities={rest=true}
