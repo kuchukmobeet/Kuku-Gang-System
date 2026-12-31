@@ -42,6 +42,8 @@ test("field-samples", function()
     equal("other-world",false,Field.sample(prior,o).ready)
 end)
 
+local requestHandle=string.rep("\0",15).."r"
+local firstItem,secondItem="0xF000000000000001","0xF000000000000002"
 local function wardrobeFixture(default)
     local patch=mutable(PATCHES)
     if not default then patch.npcPresets[1].lookId="cap" end
@@ -51,15 +53,17 @@ local function wardrobeFixture(default)
     function host.supportsOutfit(_,name,hash)
         return not host.unsupported and name=="a_m_y_skater_01" and hash=="0x12345678"
     end
-    function host.outfit() return {owned=true,id=if host.refuse then 0 else 7} end
+    function host.outfit() return {owned=true,id=if host.refuse then string.rep("\0",16) else requestHandle} end
     function host.collection() return {owned=not host.borrowed,id=8} end
     function host.prepare(_,collection,outfit,body)
-        return collection==8 and outfit==7 and body.head==2 and not host.bad
+        return collection==8 and outfit==requestHandle and body.head==2 and not host.bad
     end
+    host.items={firstItem,firstItem,secondItem}
+    function host.collectionItems(_,id) assert(id==8) return host.items end
     function host.load(_,id) return id==8 end
     function host.collectionBody() return if host.damage then {head=9} else host.original end
     function host.poll(_,stage,id)
-        assert((stage=="stream" and id==7) or (stage=="appearance" and id==8))
+        assert((stage=="stream" and id==requestHandle) or (stage=="appearance" and id==8))
         return host.ready
     end
     function host.apply(_,handle,id)
@@ -68,12 +72,73 @@ local function wardrobeFixture(default)
         return not host.reject
     end
     function host.release(kind,id)
-        table.insert(host.released,kind..id)
+        assert((kind=="outfit" and id==requestHandle) or (kind=="collection" and id==8))
+        table.insert(host.released,kind)
         return not host.lost
     end
     local field,ticket,n=bound(populated(uniformPool(),patch),host)
     return Wardrobe.new(field,1),ticket,host,n
 end
+
+test("pause-resume",function()
+    local prior={timer=1154224,session={},worldReady=true,clockPaused=false,pauseFlag=false}
+    local o={timer=1154241,session=prior.session,worldReady=true,clockPaused=false,pauseFlag=false,
+        position={-2352.713,-5522.367,7.018},hit=true,z=5.991,nav=true,floor=true,deltaSeconds=0.25}
+    local gap=Field.sample(prior,o)
+    equal("untrusted-delta",true,gap.gap)
+    equal("not-a-menu-detector","unknown",gap.pause)
+    equal("no-catch-up",0,gap.elapsedMs)
+    equal("hold-placement",false,gap.ready)
+    prior=table.clone(o)
+    o.timer,o.deltaSeconds=1154263,0.022
+    equal("new-baseline",22,Field.sample(prior,o).elapsedMs)
+    equal("recovered",true,Field.sample(prior,o).ready)
+    o.timer+=500
+    equal("timer-jump",0,Field.sample(prior,o).elapsedMs)
+    o.timer,prior.pauseFlag=1154263,true
+    equal("resume",false,Field.sample(prior,o).ready)
+end)
+
+test("outfit-inventory",function()
+    local q,t,h=wardrobeFixture()
+    h.ready="ready"
+    local old=assert(q:start(t,0,100))
+    equal("cancel-pending","cancelled",q:cancel(old))
+    local job=assert(q:start(t,1,100))
+    equal("handle-reused",requestHandle,job.outfit)
+    equal("old-cannot-poll","stale",q:tick(old,2))
+    equal("old-cannot-release","stale",q:cancel(old))
+    equal("new-still-owned",1,#h.released)
+    equal("load","appearance",q:tick(job,2))
+    h.items[1],h.items[3]=secondItem:lower(),firstItem
+    equal("reordered","verify",q:tick(job,3))
+    h.worn="cap"
+    equal("confirmed","applied",q:tick(job,4))
+    equal("applied-once",1,h.writes)
+    for _,bad in ipairs({
+        {firstItem,secondItem,secondItem}, {firstItem,secondItem},
+        {firstItem,firstItem,secondItem,secondItem}, {}, {"0x0000000000000000"},
+        {firstItem,firstItem,"0xF00000000000000Z"}
+    }) do
+        q,t,h=wardrobeFixture()
+        h.ready="ready"
+        job=assert(q:start(t,0,100))
+        equal("prepared","appearance",q:tick(job,1))
+        h.items=bad
+        equal("bad-items","items-changed",q:tick(job,2))
+        equal("no-change",0,h.writes)
+        equal("released",2,#h.released)
+    end
+    q,t,h=wardrobeFixture()
+    h.ready="ready"
+    h.collection=function() return {owned=true,id=0x1FFFF} end
+    equal("invalid-collection","refused",q:tick(assert(q:start(t,0,100)),1))
+    equal("no-invalid-release","outfit",table.concat(h.released))
+    h.outfit=function() return {owned=true,id="short"} end
+    local _,reason=q:start(t,2,100)
+    equal("invalid-handle","cleanup-unconfirmed",reason)
+    equal("no-retry",nil,q:start(t,3,100))
+end)
 
 test("outfit-confirm",function()
     local q,t,h=wardrobeFixture(true)
@@ -94,7 +159,7 @@ test("outfit-confirm",function()
     equal("applied","applied",q:tick(job,6))
     equal("apply-once",1,h.writes)
     equal("record","cap",q.queue.applied[t.memberId].lookId)
-    equal("both-freed","collection8,outfit7",table.concat(h.released,","))
+    equal("both-freed","collection,outfit",table.concat(h.released,","))
     equal("no-holds",nil,next(q.held))
 end)
 
@@ -116,7 +181,7 @@ test("outfit-cancel",function()
     equal("late-ready","stale",q:tick(retry,104))
     equal("no-apply",0,h.writes)
     equal("no-respawn",1,n.count)
-    equal("release-once","outfit7,collection8,outfit7",table.concat(h.released,","))
+    equal("release-once","outfit,collection,outfit",table.concat(h.released,","))
 end)
 
 test("outfit-cleanup",function()

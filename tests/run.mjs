@@ -8,6 +8,8 @@ import { soak } from './soak.mjs'
 import { cancellationBundle } from '../experiments/cancellation/bundle.mjs'
 import { recoveryBundle } from '../experiments/recovery/bundle.mjs'
 import { keeperWatch } from './keeper_watch.mjs'
+import { placementBundle } from '../experiments/placement_bundle.mjs'
+import { trialChecks } from './field_trial.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 const sdk = process.env.VISE_SDK || join(root, '..', 'vise sdk', 'VISE-Offline-Luau-0.1.0-windows-x64')
@@ -37,7 +39,7 @@ const cases = ['loader', 'capabilities', 'menu', 'adapter', 'transactions', 'clo
   'dual-loss', 'dual-bundle', 'world-fence', 'transition-in-flight', 'save-reentry',
   'field-samples', 'outfit-confirm', 'outfit-cancel', 'outfit-cleanup', 'prop-retire', 'attribute-readback',
   'field-close', 'field-counts', 'route-progress', 'route-blocked', 'social-pair', 'object-loss', 'wander-schedule',
-  'field-return']
+  'field-return', 'pause-resume', 'outfit-inventory', 'probe-field', 'probe-outfit', 'probe-retry']
 const read = file => readFileSync(file, 'utf8')
 function reviewPackage() {
   const dir = join(root, 'packages', 'kuku')
@@ -114,10 +116,14 @@ function session(data, instrument) {
       appendFileSync(entry, '\nlocal function runTrackedProbe(vise)\n' + probe + '\nend\n')
       cpSync(join(root, 'experiments', 'lifetime', 'generation.luau'), join(lib, 'generation.luau'))
       // Keep scenario bodies in their own modules under VISE's per-source limit.
+      for (const name of ['pause_gap','walk_observe','outfit_observe','outfit_cancel','placement_observe']) {
+        const source = name === 'placement_observe' ? placementBundle() : read(join(root,'experiments',name+'.luau'))
+        writeFileSync(join(lib,'probe_'+name+'.luau'), 'return function(vise)\n'+source+'\nend\n')
+      }
       writeFileSync(join(lib,'field_tests.luau'),
         'return function(test,equal,harness,a,b,populated,mutable,PATCHES,uniformPool,customized,' +
         'site,route,aligned,windows,HARBOR,ground,startWar,war,operation)\n' +
-        read(join(root,'tests','field.luau')) + '\nend\n')
+        read(join(root,'tests','field.luau')) + '\n' + read(join(root,'tests','probe_field.luau')) + '\nend\n')
       const ownership = read(join(root, 'experiments', 'live_ownership.luau'))
       const assembled = cancellationBundle().replace('local armed = false','').replace('local pair = false','')
       for (const role of ['supervisor','owner','replacement']) {
@@ -234,6 +240,8 @@ try {
   cold({root, demo, data, literal, check})
   scenario = 'keeper-watch'
   await keeperWatch({root, demo, check})
+  scenario = 'field-trial'
+  await trialChecks()
   scenario = 'soak'
   soak({root, demo, check})
   console.log('PASS identical snapshots, facts, streams, Harbor selection, courtyard and residents across two fresh VMs. ' + assertions + ' runner assertions.')

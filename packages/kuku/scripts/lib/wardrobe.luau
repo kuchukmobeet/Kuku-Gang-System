@@ -10,18 +10,51 @@ function Wardrobe.new(field, capacity)
         pending = {}, held = {}, props = {}}, Wardrobe)
 end
 
--- The adapter creates a dedicated request or collection for this job.
--- Never release a borrowed object, a zero ID or an ambiguous allocation.
+-- Request handles are opaque binary strings. A collection is a separate
+-- unsigned ID with a reserved low word. Neither value identifies a job.
+local nullRequest = string.rep("\0", 16)
 local function acquire(self, job, kind, ...)
     local ok, lease = pcall(self.field.adapter[kind], ...)
-    if ok and (lease == false or (type(lease) == "table" and (lease.id == 0 or lease.owned == false))) then
-        return false
+    if ok and lease == false then return false end
+    if ok and type(lease) == "table" then
+        local id = lease.id
+        if lease.owned == false then return false end
+        if kind == "outfit" and id == nullRequest then return false end
+        if kind == "collection" and Records.integer(id) and id % 65536 == 65535 then return false end
+        local valid = if kind == "outfit" then type(id) == "string" and #id == 16
+            else Records.integer(id) and id > 0 and id <= 4294967295
+        if valid and lease.owned == true then
+            job[kind] = id
+            return true
+        end
     end
-    if not ok or type(lease) ~= "table" or not Records.integer(lease.id) or lease.owned ~= true then
-        self.held[job.ticket] = job
-        return false
+    -- A malformed result cannot prove that no resource was allocated.
+    self.held[job.ticket] = job
+    return false
+end
+
+-- VISE may reorder the item list on load. Keep a detached count by full
+-- 64-bit hash so a missing duplicate cannot be hidden by another item.
+local function inventory(items)
+    if not Records.list(items) or #items == 0 or #items > 128 then return nil end
+    local counts = {}
+    for _, id in ipairs(items) do
+        if type(id) ~= "string" or #id ~= 18 or not id:match("^0[xX]%x+$") then return nil end
+        local key = id:lower()
+        if key == "0x0000000000000000" then return nil end
+        counts[key] = (counts[key] or 0) + 1
     end
-    job[kind] = lease.id
+    return counts
+end
+
+local function matching(before, after)
+    if not after then return false end
+    for key, count in pairs(before) do
+        if after[key] ~= count then return false end
+    end
+    for key in pairs(after) do
+        if not before[key] then return false end
+    end
     return true
 end
 
@@ -110,6 +143,8 @@ function Wardrobe:tick(job, now)
         if field:read(ticket, "prepare", job.collection, job.outfit, selection.body) ~= true then
             return finish(self, job, "prepare-failed")
         end
+        job.items = inventory(field:read(ticket, "collectionItems", job.collection))
+        if not job.items then return finish(self, job, "items-unknown") end
         if field:read(ticket, "load", job.collection) ~= true then return finish(self, job, "load-failed") end
         job.stage = "appearance"
         return job.stage
@@ -117,6 +152,9 @@ function Wardrobe:tick(job, now)
     if not preserved(selection.body, field:read(ticket, "body"))
         or not preserved(selection.body, field:read(ticket, "collectionBody", job.collection)) then
         return finish(self, job, "body-changed")
+    end
+    if not matching(job.items, inventory(field:read(ticket, "collectionItems", job.collection))) then
+        return finish(self, job, "items-changed")
     end
     if not field:perform(ticket, "apply", job.collection) then return finish(self, job, "apply-failed") end
     job.stage = "verify"

@@ -13,13 +13,20 @@ end
 -- placement. A visible pause flag takes precedence over an advancing timer.
 function Field.sample(previous, observation)
     local o = observation or {}
-    local result = {pause = "unknown", status = "unknown", ready = false}
+    local result = {pause = "unknown", status = "unknown", ready = false, elapsedMs = 0}
     if o.clockPaused == true or o.pauseFlag == true then
         result.pause = "paused"
+    -- A visible menu stopped ticks and the first callback after resume
+    -- reported 250 ms for only 17 ms of gameplay. Hitches can do this too.
+    elseif o.deltaSeconds ~= nil and (not G.nonnegative(o.deltaSeconds) or o.deltaSeconds >= 0.25) then
+        result.gap = true
     elseif o.clockPaused == false and o.pauseFlag == false and previous
         and Records.integer(previous.timer) and Records.integer(o.timer) and o.timer > previous.timer
+        and o.timer - previous.timer < 250
+        and previous.clockPaused ~= true and previous.pauseFlag ~= true
         and previous.session ~= nil and previous.session == o.session then
         result.pause = "playing"
+        if o.worldReady == true and previous.worldReady == true then result.elapsedMs = o.timer - previous.timer end
     end
     if not G.point(o.position) then return result end
     if o.hit == true and G.finite(o.z) then
