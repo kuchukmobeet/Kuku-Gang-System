@@ -4,7 +4,7 @@
 
 **Outcome**  Verify live ownership, appearance, movement and cleanup on the actual target host.
 
-**Progress**  16 of 19 checks passed for the documented scope. See [live field notes](../phase09-members.md) and [independent main-menu detection](../phase09-pause.md). Autonomous spawning and editor previews remain disabled.
+**Progress**  17 of 19 checks passed for the documented scope. See [live camera attachment and cleanup](../phase09-prop-trial.md#live-evidence), [live field notes](../phase09-members.md) and [independent main-menu detection](../phase09-pause.md). Autonomous spawning and editor previews remain disabled.
 
 **Dependencies**  Start capability research after Phase 1. Integrate with Phases 2–7 after offline tests.
 
@@ -39,12 +39,13 @@
   - [x] Tequila Native. Copy an observed model outfit into an isolated collection, poll both resources and compare all 42 item hashes before and after loading.
   - [x] Offline. Accept reordered clothing, reject a changed item count or identity and keep the independent body checks.
   - [x] Offline. Confirm a default and a model-specific outfit, check all five body slots and release owned resources on success, refusal and cancellation.
-- [ ] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
+- [x] **09.10** Test refusal, late completion and cancellation. Retry appearance on the same binding. Verify cosmetic props detach and leave no owned objects behind.
   - [x] Observe a refused preset call. Discard late readiness with zero writes and apply a fresh request on the original binding.
   - [x] Verify the object reader on synthetic slot reuse and reject duplicate owners. Require five independent frames of absence after deletion in offline tests.
   - [x] Offline. Cancel before and during asynchronous attachment, drain a late result once and require later parent and detachment observations.
   - [x] Offline. Reject duplicate requests, reused tokens, foreign parents and an identity or world change during disposal. Keep ambiguous reservations charged.
-  - [ ] Prove a cosmetic object's exact lifetime, attachment, detachment and disappearance independently of the NPC.
+  - [x] Prove a cosmetic object's exact lifetime, attachment, detachment and disappearance independently of the NPC.
+  - [x] Tequila Native. Load both 0.3.0 readers, verify one tracked action camera on three frames, detach it and confirm five absence frames before retiring the NPC.
   - [x] Offline. Load both compiled 0.3.0 ASIs in an isolated host, reject incompatible startup and verify separate replies and shutdown.
   - [x] Offline. Exercise the assembled single-prop trial from reader checks through cleanup, including wrong parent, late cancellation and refusal to delete on unknown identity.
   - [x] Tequila Native. Cancel a pending outfit request and retry the same model and outfit. Reject the old poll token even when the handle is reused.
@@ -137,3 +138,4 @@
 | 09.14 prerequisites | ef68bfb, 2027-01-01, Windows x64, VISE Offline 0.1.0 | Synthetic chair and activity readback, fallback, interruption and checkpoint. Two VMs × 3,324 assertions and 772 runner checks. No live object calls. | [Fixture evidence](../phase09-fixtures.md) |
 | 09.10 prerequisites | 0cf48f5, 2027-01-01, Windows x64, VISE Offline 0.1.0 | 17 delayed prop scenarios. Two VMs × 3,507 assertions and 810 runner checks. No live object calls. | [Prop evidence](../phase09-object-gates.md#delayed-prop-creation) |
 | 09.10 prerequisites | 24b1f16, 2027-01-01, Windows x64 MSVC and VISE Offline 0.1.0 | Dual ASI startup and 13 simulated trial scenarios passed. Two VMs × 3,612 assertions and 922 runner checks. Running game untouched. | [Startup and bounded trial](../phase09-prop-trial.md) |
+| 09.10 | a3581d0, 2027-01-01, Tequila Native 1.1.0-rc1, VISE 1.2.0, target 1.0.2.1 | Both readers loaded. One camera attached to the intended NPC, detached and deleted. Five absence frames per entity, zero outstanding reservations. | [Live evidence](../phase09-prop-trial.md#live-evidence) |

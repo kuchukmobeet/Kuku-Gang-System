@@ -1,5 +1,7 @@
 # Phase 9 · Object ownership and save boundaries
 
+**Update on 2027-01-01.** The [live single-prop test](phase09-prop-trial.md#live-evidence) passed after a fresh Tequila startup with both readers. The earlier findings below explain the prerequisites. Existing fixtures and story-load recovery remain separate open checks.
+
 **Status on 2026-12-31.** Revision `db4c682`, Tequila Native 1.1.0-rc1, installed VISE host targeting game 1.0.2.1. Source comparison uses VISE v1.2.0. The session remained in story free roam near the salon. No object was spawned, enumerated, attached or deleted. No save change was initiated. The three remaining [live checks](roadmap/09_live.md) stay open.
 
 ## 09.10 · Cosmetic object lifetime
