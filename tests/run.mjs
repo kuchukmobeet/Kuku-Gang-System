@@ -154,6 +154,12 @@ function session(data, instrument) {
       check('prop-bounded',false,/GET_CLOSEST_OBJECT|SCENARIO_POINT|\.world\.objects|\brequire\s*\(/.test(prop))
       writeFileSync(join(lib,'prop_bundle.luau'),'return function(vise,armed)\n'+prop.replace('local armed = false','')+'\nend\n')
       cpSync(join(root,'tests','prop_trial.luau'),join(lib,'prop_trial_test.luau'))
+      const fixture = cancellationBundle(false,false,'fixture')
+      check('fixture-disarmed',true,fixture.startsWith('local armed = false'))
+      check('fixture-source-limit',true,Buffer.byteLength(fixture)<262144)
+      check('fixture-bounded',false,/GET_CLOSEST_OBJECT|SCENARIO_POINT|\.world\.objects|OBJECT::|CREATE_OBJECT|SET_ENTITY_|\brequire\s*\(/.test(fixture))
+      writeFileSync(join(lib,'fixture_bundle.luau'),'return function(vise,armed)\n'+fixture.replace('local armed = false','')+'\nend\n')
+      cpSync(join(root,'tests','fixture_trial.luau'),join(lib,'fixture_trial_test.luau'))
       for (const mode of ['look','retry','health','site','social','route','wander','schedule','blocked']) {
         const pair = ['site','social'].includes(mode)
         const src = cancellationBundle(pair,false,mode)

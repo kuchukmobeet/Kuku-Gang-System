@@ -576,6 +576,7 @@ local function cleanupFixture()
 end
 
 require("@/prop_trial_test")(test,equal,cleanupFixture,player,a)
+require("@/fixture_trial_test")(test,equal,cleanupFixture,player,a)
 
 test("cancel-bundle",function()
     for _,pair in ipairs({false,true}) do

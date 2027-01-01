@@ -45,15 +45,17 @@ local function finish(reason)
         size(tracker.guard.requests),size(tracker.guard.handles),size(tracker.guard.identities)))
 end
 local function gameplay() callbacks+=1 return true end
+local candidate=if libs.trial and libs.trial.site then libs.trial.site else site
 local function submit()
     if player()~=origin or lifetime(origin)~=originToken then return finish("player changed") end
-    local targets={site(origin)}
+    local targets={candidate(origin)}
     if not targets[1] then return finish("no site") end
     if pair then
         targets[2]=site(origin,targets[1])
         if not targets[2] then return finish("no second site") end
     end
     local x,y,z=coords(origin)
+    if candidate~=site then x,y,z=table.unpack(targets[1],1,3) end
     local def={id="test",boundary={type="circle",center={x,y,z},radius=6,minZ=z-2,maxZ=z+2},
         population={max=count,target=count},spawnAnchors={}}
     local members={}
@@ -131,7 +133,7 @@ local function tick(dt)
             or api.resolve("MISC::GET_FRAME_COUNT")~="0x030EFF3E882056A7" then return finish("unavailable") end
         if libs.trial and libs.trial.ready and not libs.trial.ready() then return finish("preflight refused") end
         origin=player()
-        if not origin or not site(origin) then return finish("no safe candidate") end
+        if not origin or not candidate(origin) then return finish("no safe candidate") end
         originToken=lifetime(origin)
         if not originToken then return finish("no reader") end
         if libs.trial and libs.trial.ready then phase="warmup" return end
@@ -145,7 +147,7 @@ local function tick(dt)
         previousFrame=now
         samples+=1
         if samples<60 then return end
-        if not libs.trial.ready() or not site(origin) then return finish("preflight lost") end
+        if not libs.trial.ready() or not candidate(origin) then return finish("preflight lost") end
         log("readers ready, stable player frames=60")
         age,phase=0,"request"
     end
@@ -224,7 +226,10 @@ local function tick(dt)
                 j.done=true
             else active=true end
         end
-        if not active then return finish(if ledger.count==0 then "drained" else "quarantined") end
+        if not active then
+            if ledger.count==0 and libs.trial and libs.trial.afterDrain then libs.trial.afterDrain() end
+            return finish(if ledger.count==0 then "drained" else "quarantined")
+        end
     end
 end
 vise.on_tick(function(dt)
