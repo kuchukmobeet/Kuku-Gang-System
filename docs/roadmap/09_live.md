@@ -4,7 +4,7 @@
 
 **Outcome**  Verify live ownership, appearance, movement and cleanup on the actual target host.
 
-**Progress**  17 of 19 checks passed for the documented scope. See [live camera attachment and cleanup](../phase09-prop-trial.md#live-evidence), [live field notes](../phase09-members.md) and [independent main-menu detection](../phase09-pause.md). Autonomous spawning and editor previews remain disabled.
+**Progress**  18 of 19 checks passed for the documented scope. See [existing object and fallback](../phase09-fixtures.md#live-evidence), [live camera attachment and cleanup](../phase09-prop-trial.md#live-evidence), [live field notes](../phase09-members.md) and [independent main-menu detection](../phase09-pause.md). Autonomous spawning and editor previews remain disabled.
 
 **Dependencies**  Start capability research after Phase 1. Integrate with Phases 2–7 after offline tests.
 
@@ -65,13 +65,13 @@
   - [x] Observe a six-metre wander, two route legs and both pauses. Interrupt a moving member and exhaust two retries on a player-occupied destination without dispatching into it.
   - [x] Offline. Exercise stop, loop and reverse endpoints. Keep an exhausted route stopped until a fresh visit.
   - [x] Offline. Check observed progress, vertical separation, dwell, route reversal, bounded wander, combat interruption and finite retries.
-- [ ] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
+- [x] **09.14** Verify a solo activity against an existing object. Remove availability and observe the declared fallback without modifying the object.
   - [x] Resolve the fixture lookup and two scenario observation names on Tequila without enumerating or changing objects.
-  - [ ] Identify one known fixture by authored location and model. The broad object survey ended in a game crash. Keep enumeration disabled.
+  - [x] Identify one known fixture by authored location and model. Matched the Starlet Motel bin from two sides with a single targeted line each. Keep enumeration disabled.
   - [x] Offline. Validate an authored single seat, reserve its exact lifetime and point, reject aliases and check occupancy again before use.
   - [x] Offline. Start the timer on matching NPC and point observations. Withdraw local availability, preserve a replacement combat task and select an independent solo fallback.
   - [x] Offline. Reopen a checkpoint made during use and require fresh fixture evidence before another reservation.
-  - [ ] Verify a safe single-target occupancy reader and point-use adapter. The VISE declarations flag both calls. See [SDK findings](../phase09-fixtures.md#where-the-search-stopped).
+  - [x] Verify a single-target occupancy reader and point-use adapter for the [authored bin point](../phase09-fixtures.md#live-evidence). Both flagged engine scenario-point calls remain disabled.
   - [x] Offline. Use an available independent activity after losing an object with a solo fallback. Reconsider newly available seats after wandering.
   - [x] Offline. Match an existing seat by type, perform a solo activity, lose the seat and apply the declared skip fallback.
 - [x] **09.15** Verify two members reserve distinct positions, approach, face each other, perform a supported social activity and release slots on interruption.
@@ -139,3 +139,4 @@
 | 09.10 prerequisites | 0cf48f5, 2027-01-01, Windows x64, VISE Offline 0.1.0 | 17 delayed prop scenarios. Two VMs × 3,507 assertions and 810 runner checks. No live object calls. | [Prop evidence](../phase09-object-gates.md#delayed-prop-creation) |
 | 09.10 prerequisites | 24b1f16, 2027-01-01, Windows x64 MSVC and VISE Offline 0.1.0 | Dual ASI startup and 13 simulated trial scenarios passed. Two VMs × 3,612 assertions and 922 runner checks. Running game untouched. | [Startup and bounded trial](../phase09-prop-trial.md) |
 | 09.10 | a3581d0, 2027-01-01, Tequila Native 1.1.0-rc1, VISE 1.2.0, target 1.0.2.1 | Both readers loaded. One camera attached to the intended NPC, detached and deleted. Five absence frames per entity, zero outstanding reservations. | [Live evidence](../phase09-prop-trial.md#live-evidence) |
+| 09.14 | 1f4646c, 2027-01-01, Tequila Native 1.1.0-rc1, VISE 1.2.0, target 1.0.2.1 | Matched the existing bin, confirmed lean for 41 frames, withdrew the slot and observed guard 1.711 m away. Same free bin after cleanup. Two VMs × 3,744 assertions and 934 runner checks. | [Live evidence and limits](../phase09-fixtures.md#live-evidence) |

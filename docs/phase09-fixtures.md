@@ -1,6 +1,6 @@
 # 09.14 · Solo activity at an existing object
 
-Revision `ef68bfb`, Windows x64, VISE Offline 0.1.0, 2027-01-01. The scheduler and reservation tests passed with a synthetic chair. **No live fixture is approved.** This run left the game, installed scripts and story saves alone.
+**09.14 passed for one authored use point at Starlet Motel.** The story-mode diagnostic verified a tracked member leaning on an existing bin, losing local availability and guarding a separate point. The packaged mod still has no live permission. The earlier synthetic chair remains offline only.
 
 ## Where the search stopped
 
@@ -29,6 +29,38 @@ Run `node tests/run.mjs`. Two fresh VMs passed 3,324 assertions each. The runner
 | Stale or missing evidence | Blocked wrong model, heading, floor, point, epoch, duplicate reservation, occupied seat, stale frame, late startup, changed lifetime and missing adapter. |
 | Checkpoint during use | Recovered the authored model and scenario. No previous occupancy or permission to use the object survived. |
 
-## Remaining live check
+## Live evidence
 
-Obtain a documented map placement with model, origin, heading, approach, interaction point and scenario. Verify a reliable single-target observer and NPC task adapter on the target build before issuing any task. In an isolated session, compare the object and occupancy before, during and after one owned member's use. Withdraw only local availability and observe the fallback and released reservations. Leave 09.14 open until that record exists.
+2027-01-01, Windows x64, Tequila Native 1.1.0-rc1, target 1.0.2.1, VISE 1.2.0, both Kuku lifetime readers 0.3.0. The player was on foot about 24 m away. Other mods were running. Kuku ran only one diagnostic at a time.
+
+| Measured fixture | Value |
+| --- | --- |
+| Starlet Motel office bin | `0xD4CD0B6F41C4BED4`, origin `(-5343.712, 3505.884, 65.816)`, heading 3.659 radians |
+| Lid sample | `(-5343.712, 3505.884, 66.868)`, 1.052 m above origin |
+| Front slot | 0.68 m forward from the bin, ground Z 65.835, facing 0.5174 radians |
+| Approach and guard point | `(-5342.474, 3503.712, 65.790)` |
+| Vanilla tasks | [VISE scenario catalog](https://github.com/letilav0/VISE/blob/v1.2.0/plugins/vise-menu/src/scenario_catalog.hpp) entries `lean_railing_front` (0xE947F606) and `stand_guard_unarmed` (0xAD5C9085) |
+
+### Identification and occupancy
+
+1. A railing hit map geometry but yielded no separate object. Rejected. Projecting known coordinates into the camera view identified a visible bin. Single lines from the side, front and above independently returned the same model, transform and object lifetime. No object pool enumeration or closest-object search.
+2. The [bounded trial](../experiments/fixture_trial.luau) repeats only the vertical lid segment with mask 16. It requires a completed hit, valid object, matching model and generation, origin within 2 cm horizontally and vertically, and heading within 0.02 radians. It checks the same handle through use and repeats the line after NPC retirement. Identity stays in memory for this run.
+3. Check ground, navigation, road exclusion and `GET_CLOSEST_PED` at torso height. Require an empty 1.2 m slot and 2.5 m approach before creation. Check the slot again inside the guarded dispatch. Accept occupancy during use only when the returned handle equals the owned member. A pedestrian near the bin later blocked creation with zero requests.
+4. Use the [reservation code](../packages/kuku/scripts/lib/activities.luau) and [fixture comparisons](../packages/kuku/scripts/lib/fixtures.luau) on a Kuku spatial point. Only the tracked member receives `TASK_START_SCENARIO_AT_POSITION`. Verify the exact hash, active pose, facing, height, horizontal error and matching occupant on the same frame. Resolve the named hand bones using the [VISE rig helper conventions](https://github.com/letilav0/VISE/blob/v1.2.0/scripts/lib/body_rig.luau). Require a hand within 20 cm horizontally and 8 cm vertically of the measured lid center for one continuous second, at least five frames.
+5. Withdraw the sample locally, check that every claim and key cleared, and recheck the current member and lean before stopping it. For the declared `solo` fallback, walk back to the approach. Require an empty slot before starting the guard scenario in place. Observe guard and absence of lean for a second. Delete only the owned member through the existing retirement path.
+
+### Results and limits
+
+Request 47 reached the slot within 0.001 m. Its hand passed the lid check for 44 frames over 1.012 s with at most 0.035 m vertical error. All four reservation keys cleared. Guard held 1.002 s, 1.694 m from the slot and 0.129 m from its destination. One creation, one release, one NPC deletion and five absence frames left zero slots, requests, tickets, handles or lifetime claims. The same bin was present, unchanged and free. No game object was claimed, moved, created or deleted by the fixture adapter.
+
+Rummaging failed to establish contact. The exact hash became true during approach, before the pose. An early diagnostic logging error also ended in a clean drain. A single fallback task and a later generic standing scenario timed out. Explicit departure followed by unarmed guard passed. A repeat with the original combined eight-second budget missed confirmation. Revision `1f4646c` allows eight seconds to start the pose, then enough time to finish its one-second hold, with a 9.5 s hard cutoff.
+
+On revision `1f4646c`, request 51 showed both scenario flags without verified hand alignment and drained without credit. Request 52 confirmed the pose after 6.383 s. The hand stayed within 0.008 m vertically for 41 frames over 1.008 s. The member vacated the point and held guard for 1.008 s at 1.711 m from it. Both attempts retired the member after five absence frames and found the same free bin. Temporary scripts were removed.
+
+This test establishes spatial use for this model and location. Hand measurements show alignment only. The game did not report a physics contact event. Nearest-ped readback cannot prove exclusive engine ownership or report hidden reservations. Both flagged scenario-point natives stay disabled. Do not generalize this result to chairs, other bins, crowded scenes or arbitrary user-authored fixtures.
+
+### Reproduction
+
+Run `node tests/run.mjs`. Revision `1f4646c` passed 3,744 assertions in each of two fresh VMs and 934 runner checks. The [15 diagnostic cases](../tests/fixture_trial.luau) exercise the actual bundled callback, including incorrect lid, slot takeover during dispatch, delayed pose, wrong facing, absent reach, replacement, obstructed fallback and failed guard. The earlier synthetic chair results above are from `ef68bfb`.
+
+Generate a disarmed copy with `node experiments/cancellation/bundle.mjs fixture <new-file>`. Use only a disposable test copy in a stable story session with both readers, a clear approach and the player on foot 5–32 m away. A blocked attempt ends without retry. Require the confirmed pose, withdrawn keys, confirmed watch, unchanged free bin and drained terminal counters together. Remove the test copy after the terminal result.
